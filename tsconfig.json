@@ -19,6 +19,7 @@
   "include": [
     "src/**/*",
     "react-native.ts",
+    "metro.ts",
     "rozenite.config.ts"
   ],
   "exclude": ["node_modules", "dist", "build"]

@@ -1,8 +1,8 @@
 export default {
   panels: [
     {
-      name: 'Hello world!',
-      source: './src/hello-world.tsx',
+      name: 'Assets Viewer',
+      source: './src/assets-viewer.tsx',
     },
   ],
 };
