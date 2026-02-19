@@ -23,11 +23,13 @@
     "dev": "rozenite dev"
   },
   "dependencies": {
-    "@rozenite/plugin-bridge": "^1.2.0"
+    "@lottiefiles/dotlottie-react": "^0.18.1",
+    "@rive-app/react-canvas": "^4.27.0",
+    "@rozenite/plugin-bridge": "^1.2.0",
+    "lottie-web": "^5.13.0"
   },
   "devDependencies": {
     "@radix-ui/react-scroll-area": "^1.2.9",
-    "lucide-react": "^0.263.1",
     "@radix-ui/react-select": "^2.2.6",
     "@radix-ui/react-slot": "^1.2.3",
     "@rozenite/vite-plugin": "^1.2.0",
@@ -36,6 +38,7 @@
     "autoprefixer": "^10.4.21",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "lucide-react": "^0.263.1",
     "postcss": "^8.5.6",
     "react": "18.3.1",
     "react-dom": "18.3.1",

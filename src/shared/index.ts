@@ -11,6 +11,15 @@ export const SUPPORTED_ASSET_EXTENSIONS = [
   'heic',
   'heif',
   'avif',
+  'mp4',
+  'webm',
+  'mov',
+  'm4v',
+  'avi',
+  'mkv',
+  'json',
+  'lottie',
+  'riv',
 ] as const;
 
 export type SupportedAssetExtension = (typeof SUPPORTED_ASSET_EXTENSIONS)[number];

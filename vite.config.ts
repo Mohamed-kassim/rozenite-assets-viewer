@@ -15,6 +15,15 @@ const SUPPORTED_EXTENSIONS = new Set([
   '.heic',
   '.heif',
   '.avif',
+  '.mp4',
+  '.webm',
+  '.mov',
+  '.m4v',
+  '.avi',
+  '.mkv',
+  '.json',
+  '.lottie',
+  '.riv',
 ]);
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -28,6 +37,15 @@ const CONTENT_TYPES: Record<string, string> = {
   '.heic': 'image/heic',
   '.heif': 'image/heif',
   '.avif': 'image/avif',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+  '.m4v': 'video/x-m4v',
+  '.avi': 'video/x-msvideo',
+  '.mkv': 'video/x-matroska',
+  '.json': 'application/json',
+  '.lottie': 'application/zip',
+  '.riv': 'application/octet-stream',
 };
 
 const normalizePath = (filePath: string) => {

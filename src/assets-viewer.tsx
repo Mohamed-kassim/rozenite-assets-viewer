@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import lottie, { AnimationItem } from 'lottie-web';
+import { DotLottieReact } from '@lottiefiles/dotlottie-react';
+import { useRive } from '@rive-app/react-canvas';
 import { useRozeniteDevToolsClient } from '@rozenite/plugin-bridge';
 import { ASSETS_VIEWER_PLUGIN_ID, AssetsViewerEventMap } from './shared';
 import { Badge } from './ui/components/Badge';
@@ -160,6 +163,36 @@ const IconImage = ({ className }: { className?: string }) => (
   </svg>
 );
 
+const IconPlay = ({ className }: { className?: string }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    className={className}
+  >
+    <path d="M8 5v14l11-7z" />
+  </svg>
+);
+
+const IconAnimation = ({ className }: { className?: string }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="18"
+    height="18"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <path d="M3 12h6l3-9 3 18 3-9h3" />
+  </svg>
+);
+
 const IconPlugin = ({ className }: { className?: string }) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
@@ -191,7 +224,10 @@ type AssetItem = {
   path: string;
   fileName: string;
   extension: string;
+  category: AssetCategory;
 };
+
+type AssetCategory = 'image' | 'svg' | 'video' | 'animation';
 
 // ---------------------------------------------------------------------------
 // Utilities
@@ -201,6 +237,24 @@ const filePathToProxyUrl = (filePath: string) =>
   `/__rozenite_assets_viewer/file?path=${encodeURIComponent(filePath)}`;
 
 const ALL_FOLDERS_FILTER = '__all_folders__';
+const ALL_CATEGORIES_FILTER = '__all_categories__';
+
+const VIDEO_EXTENSIONS = new Set(['mp4', 'webm', 'mov', 'm4v', 'avi', 'mkv']);
+const ANIMATION_EXTENSIONS = new Set(['json', 'lottie', 'riv']);
+
+const CATEGORY_LABELS: Record<AssetCategory, string> = {
+  image: 'Images',
+  svg: 'SVGs',
+  video: 'Videos',
+  animation: 'Animations',
+};
+
+const getAssetCategory = (extension: string): AssetCategory => {
+  if (extension === 'svg') return 'svg';
+  if (VIDEO_EXTENSIONS.has(extension)) return 'video';
+  if (ANIMATION_EXTENSIONS.has(extension)) return 'animation';
+  return 'image';
+};
 
 const normalizeFolderPaths = (folderPaths: string[]) =>
   Array.from(
@@ -225,7 +279,13 @@ const parseAssetItem = (assetPath: string, folderPath: string): AssetItem => {
   const extension = fileName.includes('.')
     ? (fileName.split('.').pop()?.toLowerCase() ?? 'unknown')
     : 'unknown';
-  return { folderPath, path: assetPath, fileName, extension };
+  return {
+    folderPath,
+    path: assetPath,
+    fileName,
+    extension,
+    category: getAssetCategory(extension),
+  };
 };
 
 const getParentPath = (assetPath: string) => {
@@ -260,6 +320,148 @@ function EmptyState({
   );
 }
 
+function LottieJsonPreview({
+  src,
+  onError,
+}: {
+  src: string;
+  onError: () => void;
+}) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const animationRef = useRef<AnimationItem | null>(null);
+  const [isPlaying, setIsPlaying] = useState(true);
+
+  useEffect(() => {
+    if (!containerRef.current) return;
+
+    animationRef.current = lottie.loadAnimation({
+      container: containerRef.current,
+      renderer: 'svg',
+      loop: true,
+      autoplay: true,
+      path: src,
+    });
+
+    animationRef.current.addEventListener('data_failed', onError);
+    animationRef.current.addEventListener('error', onError);
+
+    return () => {
+      if (animationRef.current) {
+        animationRef.current.removeEventListener('data_failed', onError);
+        animationRef.current.removeEventListener('error', onError);
+        animationRef.current.destroy();
+      }
+    };
+  }, [onError, src]);
+
+  const togglePlayback = () => {
+    if (!animationRef.current) return;
+    if (isPlaying) {
+      animationRef.current.pause();
+      setIsPlaying(false);
+      return;
+    }
+    animationRef.current.play();
+    setIsPlaying(true);
+  };
+
+  return (
+    <div className="flex h-full flex-col">
+      <div ref={containerRef} className="h-full w-full" />
+      <div className="flex justify-end border-t border-border/70 bg-background/50 p-2">
+        <Button variant="outline" size="sm" onClick={togglePlayback}>
+          {isPlaying ? 'Pause' : 'Play'}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function DotLottiePreview({
+  src,
+  onError,
+}: {
+  src: string;
+  onError: () => void;
+}) {
+  const dotLottieRef = useRef<{
+    play: () => void;
+    pause: () => void;
+  } | null>(null);
+  const [isPlaying, setIsPlaying] = useState(true);
+
+  const togglePlayback = () => {
+    if (!dotLottieRef.current) return;
+    if (isPlaying) {
+      dotLottieRef.current.pause();
+      setIsPlaying(false);
+      return;
+    }
+    dotLottieRef.current.play();
+    setIsPlaying(true);
+  };
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="h-full w-full" onError={onError}>
+        <DotLottieReact
+          src={src}
+          loop
+          autoplay
+          dotLottieRefCallback={(instance) => {
+            dotLottieRef.current = instance as typeof dotLottieRef.current;
+          }}
+          className="h-full w-full"
+        />
+      </div>
+      <div className="flex justify-end border-t border-border/70 bg-background/50 p-2">
+        <Button variant="outline" size="sm" onClick={togglePlayback}>
+          {isPlaying ? 'Pause' : 'Play'}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function RivePreview({
+  src,
+  onError,
+}: {
+  src: string;
+  onError: () => void;
+}) {
+  const [isPlaying, setIsPlaying] = useState(true);
+  const { RiveComponent, rive } = useRive({
+    src,
+    autoplay: true,
+    onLoadError: onError,
+  });
+
+  const togglePlayback = () => {
+    if (!rive) return;
+    if (isPlaying) {
+      rive.pause();
+      setIsPlaying(false);
+      return;
+    }
+    rive.play();
+    setIsPlaying(true);
+  };
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="h-full w-full">
+        <RiveComponent />
+      </div>
+      <div className="flex justify-end border-t border-border/70 bg-background/50 p-2">
+        <Button variant="outline" size="sm" onClick={togglePlayback}>
+          {isPlaying ? 'Pause' : 'Play'}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Main panel
 // ---------------------------------------------------------------------------
@@ -276,8 +478,10 @@ export default function AssetsViewerPanel() {
   const [failedAssets, setFailedAssets] = useState<Record<string, boolean>>({});
   const [searchText, setSearchText] = useState('');
   const [selectedFolderFilter, setSelectedFolderFilter] = useState<string>(ALL_FOLDERS_FILTER);
+  const [selectedCategory, setSelectedCategory] = useState<string>(ALL_CATEGORIES_FILTER);
   const [selectedExtension, setSelectedExtension] = useState('all');
   const [selectedAssetPath, setSelectedAssetPath] = useState<string | null>(null);
+  const [selectedPreviewError, setSelectedPreviewError] = useState<string | null>(null);
   const [pathCopied, setPathCopied] = useState(false);
   const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const folderPathsRef = useRef<string[]>([]);
@@ -382,6 +586,19 @@ export default function AssetsViewerPanel() {
     return counts;
   }, [assetItems]);
 
+  const categoryCounts = useMemo(() => {
+    const counts: Record<AssetCategory, number> = {
+      image: 0,
+      svg: 0,
+      video: 0,
+      animation: 0,
+    };
+    for (const item of visibleAssetItems) {
+      counts[item.category] += 1;
+    }
+    return counts;
+  }, [visibleAssetItems]);
+
   useEffect(() => {
     if (selectedFolderFilter === ALL_FOLDERS_FILTER) return;
     const stillExists = folderOptions.includes(selectedFolderFilter);
@@ -393,10 +610,13 @@ export default function AssetsViewerPanel() {
   const extensionCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const item of visibleAssetItems) {
+      const categoryMatch =
+        selectedCategory === ALL_CATEGORIES_FILTER || item.category === selectedCategory;
+      if (!categoryMatch) continue;
       counts[item.extension] = (counts[item.extension] ?? 0) + 1;
     }
     return counts;
-  }, [visibleAssetItems]);
+  }, [visibleAssetItems, selectedCategory]);
 
   const extensionOptions = useMemo(
     () => Object.keys(extensionCounts).sort((a, b) => a.localeCompare(b)),
@@ -410,16 +630,25 @@ export default function AssetsViewerPanel() {
     }
   }, [extensionOptions, selectedExtension]);
 
+  useEffect(() => {
+    if (selectedCategory === ALL_CATEGORIES_FILTER) return;
+    if (!Object.keys(CATEGORY_LABELS).includes(selectedCategory)) {
+      setSelectedCategory(ALL_CATEGORIES_FILTER);
+    }
+  }, [selectedCategory]);
+
   const filteredAssets = useMemo(() => {
     const normalizedSearch = searchText.trim().toLowerCase();
     return visibleAssetItems.filter((item) => {
+      const categoryMatch =
+        selectedCategory === ALL_CATEGORIES_FILTER || item.category === selectedCategory;
       const extMatch = selectedExtension === 'all' || item.extension === selectedExtension;
       const nameMatch =
         normalizedSearch.length === 0 ||
         item.fileName.toLowerCase().includes(normalizedSearch);
-      return extMatch && nameMatch;
+      return categoryMatch && extMatch && nameMatch;
     });
-  }, [visibleAssetItems, searchText, selectedExtension]);
+  }, [visibleAssetItems, searchText, selectedCategory, selectedExtension]);
 
   useEffect(() => {
     if (!selectedAssetPath) return;
@@ -431,6 +660,10 @@ export default function AssetsViewerPanel() {
     () => (selectedAssetPath ? (assetItems.find((i) => i.path === selectedAssetPath) ?? null) : null),
     [assetItems, selectedAssetPath],
   );
+
+  useEffect(() => {
+    setSelectedPreviewError(null);
+  }, [selectedAssetPath]);
 
   const handleCopyPath = () => {
     if (!selectedAsset) return;
@@ -483,7 +716,7 @@ export default function AssetsViewerPanel() {
         <EmptyState
           icon={<IconImage />}
           title="No assets found"
-          description="No supported image or SVG files were found in this folder."
+          description="No supported image, video, or animation files were found in these folders."
         />
       );
     }
@@ -522,6 +755,34 @@ export default function AssetsViewerPanel() {
                       <div className="flex flex-col items-center gap-1.5 text-muted-foreground/60">
                         <IconImageOff />
                         <span className="text-[10px]">Preview unavailable</span>
+                      </div>
+                    ) : asset.category === 'video' ? (
+                      <div className="relative h-full w-full overflow-hidden">
+                        <video
+                          src={filePathToProxyUrl(asset.path)}
+                          className="h-full w-full object-cover opacity-70"
+                          preload="metadata"
+                          muted
+                          onError={() =>
+                            setFailedAssets((prev) => ({ ...prev, [asset.path]: true }))
+                          }
+                        />
+                        <div className="absolute inset-0 flex items-center justify-center bg-black/20">
+                          <div className="rounded-full bg-black/60 p-2 text-white">
+                            <IconPlay className="h-3.5 w-3.5" />
+                          </div>
+                        </div>
+                      </div>
+                    ) : asset.category === 'animation' ? (
+                      <div className="flex flex-col items-center gap-1.5 text-muted-foreground/80">
+                        <IconAnimation className="h-5 w-5" />
+                        <span className="text-[10px] uppercase tracking-wide">
+                          {asset.extension === 'riv'
+                            ? 'Rive'
+                            : asset.extension === 'lottie'
+                              ? '.lottie'
+                              : 'Lottie JSON'}
+                        </span>
                       </div>
                     ) : (
                       <img
@@ -683,6 +944,36 @@ export default function AssetsViewerPanel() {
           </div>
         )}
 
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <button
+            type="button"
+            onClick={() => setSelectedCategory(ALL_CATEGORIES_FILTER)}
+            className={cn(
+              'shrink-0 rounded-full border px-3 py-1 text-[11px] font-medium transition-all',
+              selectedCategory === ALL_CATEGORIES_FILTER
+                ? 'border-primary/50 bg-primary/15 text-primary shadow-[0_0_0_1px_hsl(var(--primary)/0.25)]'
+                : 'border-border/80 bg-muted/35 text-muted-foreground hover:border-border hover:text-foreground',
+            )}
+          >
+            All categories · {visibleAssetItems.length}
+          </button>
+          {(Object.keys(CATEGORY_LABELS) as AssetCategory[]).map((category) => (
+            <button
+              key={category}
+              type="button"
+              onClick={() => setSelectedCategory(category)}
+              className={cn(
+                'shrink-0 rounded-full border px-3 py-1 text-[11px] font-medium transition-all',
+                selectedCategory === category
+                  ? 'border-primary/50 bg-primary/15 text-primary shadow-[0_0_0_1px_hsl(var(--primary)/0.25)]'
+                  : 'border-border/80 bg-muted/35 text-muted-foreground hover:border-border hover:text-foreground',
+              )}
+            >
+              {CATEGORY_LABELS[category]} · {categoryCounts[category]}
+            </button>
+          ))}
+        </div>
+
         {extensionOptions.length > 0 && (
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
             <button
@@ -695,7 +986,7 @@ export default function AssetsViewerPanel() {
                   : 'border-border/80 bg-muted/35 text-muted-foreground hover:border-border hover:text-foreground',
               )}
             >
-              All · {assetItems.length}
+              All · {Object.values(extensionCounts).reduce((acc, count) => acc + count, 0)}
             </button>
             {extensionOptions.map((ext) => (
               <button
@@ -759,18 +1050,54 @@ export default function AssetsViewerPanel() {
               <div className="space-y-4 p-4">
                 {/* Preview */}
                 <div className="overflow-hidden rounded-xl border border-border/80 bg-muted/25">
-                  <div className="checkerboard flex h-64 items-center justify-center">
-                    <img
-                      src={filePathToProxyUrl(selectedAsset.path)}
-                      alt={selectedAsset.fileName}
-                      className="max-h-full max-w-full object-contain p-3"
-                    />
+                  <div className="checkerboard h-64">
+                    {selectedPreviewError ? (
+                      <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-muted-foreground">
+                        <IconImageOff className="h-6 w-6" />
+                        <p className="text-xs">Preview is unavailable for this file.</p>
+                      </div>
+                    ) : selectedAsset.category === 'video' ? (
+                      <video
+                        src={filePathToProxyUrl(selectedAsset.path)}
+                        className="h-full w-full bg-black object-contain"
+                        controls
+                        preload="metadata"
+                        onError={() => setSelectedPreviewError('video-error')}
+                      />
+                    ) : selectedAsset.category === 'animation' ? (
+                      selectedAsset.extension === 'riv' ? (
+                        <RivePreview
+                          src={filePathToProxyUrl(selectedAsset.path)}
+                          onError={() => setSelectedPreviewError('rive-error')}
+                        />
+                      ) : selectedAsset.extension === 'lottie' ? (
+                        <DotLottiePreview
+                          src={filePathToProxyUrl(selectedAsset.path)}
+                          onError={() => setSelectedPreviewError('dotlottie-error')}
+                        />
+                      ) : (
+                        <LottieJsonPreview
+                          src={filePathToProxyUrl(selectedAsset.path)}
+                          onError={() => setSelectedPreviewError('lottie-json-error')}
+                        />
+                      )
+                    ) : (
+                      <div className="flex h-full items-center justify-center">
+                        <img
+                          src={filePathToProxyUrl(selectedAsset.path)}
+                          alt={selectedAsset.fileName}
+                          className="max-h-full max-w-full object-contain p-3"
+                          onError={() => setSelectedPreviewError('image-error')}
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
 
                 {/* Metadata */}
                 <div className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border/80 bg-background/40 shadow-sm">
                   <MetaRow label="Filename" value={selectedAsset.fileName} />
+                  <MetaRow label="Category" value={CATEGORY_LABELS[selectedAsset.category]} />
                   <MetaRow label="Extension" value={`.${selectedAsset.extension}`} mono />
                   <div className="flex items-start justify-between gap-3 px-3.5 py-2.5">
                     <div className="min-w-0 flex-1">
