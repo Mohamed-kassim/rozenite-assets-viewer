@@ -26,15 +26,27 @@
     "@rozenite/plugin-bridge": "^1.2.0"
   },
   "devDependencies": {
-    "vite": "^7.3.1",
+    "@radix-ui/react-scroll-area": "^1.2.9",
+    "lucide-react": "^0.263.1",
+    "@radix-ui/react-select": "^2.2.6",
+    "@radix-ui/react-slot": "^1.2.3",
     "@rozenite/vite-plugin": "^1.2.0",
-    "typescript": "~5.9.3",
-    "rozenite": "^1.2.0",
-    "react-native-web": "0.21.0",
+    "@tailwindcss/postcss": "^4.2.0",
+    "@types/react": "~18.3.12",
+    "autoprefixer": "^10.4.21",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "postcss": "^8.5.6",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "react-native": "0.76.0",
-    "@types/react": "~18.3.12"
+    "react-native-web": "0.21.0",
+    "rozenite": "^1.2.0",
+    "tailwind-merge": "^3.3.1",
+    "tailwindcss": "^3.4.17",
+    "tailwindcss-animate": "^1.0.7",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.1"
   },
   "peerDependencies": {
     "react": "*",

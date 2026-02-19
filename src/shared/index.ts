@@ -16,8 +16,8 @@ export const SUPPORTED_ASSET_EXTENSIONS = [
 export type SupportedAssetExtension = (typeof SUPPORTED_ASSET_EXTENSIONS)[number];
 
 export type AssetsViewerEventMap = {
-  'set-folder-path': {
-    folderPath: string;
+  'set-folder-paths': {
+    folderPaths: string[];
   };
   'refresh-assets': {
     requestedAt: number;

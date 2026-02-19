@@ -17,6 +17,19 @@ const SUPPORTED_EXTENSIONS = new Set([
   '.avif',
 ]);
 
+const CONTENT_TYPES: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.bmp': 'image/bmp',
+  '.heic': 'image/heic',
+  '.heif': 'image/heif',
+  '.avif': 'image/avif',
+};
+
 const normalizePath = (filePath: string) => {
   return filePath.split(path.sep).join('/');
 };
@@ -67,6 +80,54 @@ export default defineConfig({
     {
       name: 'rozenite-assets-viewer-dev-scan',
       configureServer(server) {
+        server.middlewares.use('/__rozenite_assets_viewer/file', (req, res) => {
+          const url = req.url ? new URL(req.url, 'http://localhost') : null;
+          const assetPath = url?.searchParams.get('path') ?? '';
+
+          if (!assetPath) {
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ error: 'Missing path query param.' }));
+            return;
+          }
+
+          if (!path.isAbsolute(assetPath)) {
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ error: 'path must be an absolute path.' }));
+            return;
+          }
+
+          if (!fs.existsSync(assetPath)) {
+            res.statusCode = 404;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ error: 'Asset does not exist.' }));
+            return;
+          }
+
+          const stats = fs.statSync(assetPath);
+          if (!stats.isFile()) {
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ error: 'path must point to a file.' }));
+            return;
+          }
+
+          const extension = path.extname(assetPath).toLowerCase();
+          if (!SUPPORTED_EXTENSIONS.has(extension)) {
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ error: 'Unsupported file extension.' }));
+            return;
+          }
+
+          const contentType = CONTENT_TYPES[extension] ?? 'application/octet-stream';
+          res.statusCode = 200;
+          res.setHeader('Content-Type', contentType);
+          res.setHeader('Cache-Control', 'no-store');
+          res.end(fs.readFileSync(assetPath));
+        });
+
         server.middlewares.use('/__rozenite_assets_viewer/scan', (req, res) => {
           const url = req.url ? new URL(req.url, 'http://localhost') : null;
           const folderPath = url?.searchParams.get('folderPath') ?? '';

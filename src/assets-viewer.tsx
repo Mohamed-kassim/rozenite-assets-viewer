@@ -1,200 +1,835 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRozeniteDevToolsClient } from '@rozenite/plugin-bridge';
 import { ASSETS_VIEWER_PLUGIN_ID, AssetsViewerEventMap } from './shared';
+import { Badge } from './ui/components/Badge';
+import { Button } from './ui/components/Button';
+import { Input } from './ui/components/Input';
+import { ScrollArea } from './ui/components/ScrollArea';
+import { cn } from './ui/utils/cn';
+import './ui/globals.css';
+
+// ---------------------------------------------------------------------------
+// Inline SVG icons (avoids external dependency)
+// ---------------------------------------------------------------------------
+
+const IconSearch = ({ className }: { className?: string }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="15"
+    height="15"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <circle cx="11" cy="11" r="8" />
+    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+  </svg>
+);
+
+const IconX = ({ className }: { className?: string }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="14"
+    height="14"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <line x1="18" y1="6" x2="6" y2="18" />
+    <line x1="6" y1="6" x2="18" y2="18" />
+  </svg>
+);
+
+const IconImageOff = ({ className }: { className?: string }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="24"
+    height="24"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <line x1="2" y1="2" x2="22" y2="22" />
+    <path d="M10.41 10.41a2 2 0 1 1-2.83-2.83" />
+    <line x1="13.5" y1="13.5" x2="6" y2="21" />
+    <line x1="18" y1="12" x2="21" y2="15" />
+    <path d="M3.59 3.59A1.99 1.99 0 0 0 3 5v14a2 2 0 0 0 2 2h14c.55 0 1.052-.22 1.42-.58" />
+    <path d="M21 15V5a2 2 0 0 0-2-2H9" />
+  </svg>
+);
+
+const IconFolder = ({ className }: { className?: string }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+  </svg>
+);
+
+const IconRefresh = ({ className }: { className?: string }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="15"
+    height="15"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <polyline points="23 4 23 10 17 10" />
+    <polyline points="1 20 1 14 7 14" />
+    <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+  </svg>
+);
+
+const IconCopy = ({ className }: { className?: string }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="14"
+    height="14"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+  </svg>
+);
+
+const IconCheck = ({ className }: { className?: string }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="14"
+    height="14"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <polyline points="20 6 9 17 4 12" />
+  </svg>
+);
+
+const IconImage = ({ className }: { className?: string }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="36"
+    height="36"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+    <circle cx="8.5" cy="8.5" r="1.5" />
+    <polyline points="21 15 16 10 5 21" />
+  </svg>
+);
+
+const IconPlugin = ({ className }: { className?: string }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="18"
+    height="18"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+  </svg>
+);
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
 
 type ScanResponse = {
   folderPath: string;
   assets: string[];
 };
 
-const filePathToProxyUrl = (filePath: string) => {
-  return `/__rozenite_assets_viewer/file?path=${encodeURIComponent(filePath)}`;
+type AssetItem = {
+  folderPath: string;
+  path: string;
+  fileName: string;
+  extension: string;
 };
+
+// ---------------------------------------------------------------------------
+// Utilities
+// ---------------------------------------------------------------------------
+
+const filePathToProxyUrl = (filePath: string) =>
+  `/__rozenite_assets_viewer/file?path=${encodeURIComponent(filePath)}`;
+
+const ALL_FOLDERS_FILTER = '__all_folders__';
+
+const normalizeFolderPaths = (folderPaths: string[]) =>
+  Array.from(
+    new Set(
+      folderPaths
+        .map((folderPath) => folderPath.trim().replace(/\\/g, '/'))
+        .filter((folderPath) => folderPath.length > 0),
+    ),
+  );
+
+const areFolderPathListsEqual = (left: string[], right: string[]) => {
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i += 1) {
+    if (left[i] !== right[i]) return false;
+  }
+  return true;
+};
+
+const parseAssetItem = (assetPath: string, folderPath: string): AssetItem => {
+  const normalized = assetPath.replace(/\\/g, '/');
+  const fileName = normalized.split('/').pop() ?? assetPath;
+  const extension = fileName.includes('.')
+    ? (fileName.split('.').pop()?.toLowerCase() ?? 'unknown')
+    : 'unknown';
+  return { folderPath, path: assetPath, fileName, extension };
+};
+
+const getParentPath = (assetPath: string) => {
+  const normalized = assetPath.replace(/\\/g, '/');
+  const idx = normalized.lastIndexOf('/');
+  return idx === -1 ? '' : normalized.slice(0, idx);
+};
+
+// ---------------------------------------------------------------------------
+// Sub-components
+// ---------------------------------------------------------------------------
+
+function EmptyState({
+  icon,
+  title,
+  description,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  description: string;
+}) {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-4 px-8 text-center">
+      <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-border/80 bg-card/80 text-muted-foreground/70 shadow-sm">
+        {icon}
+      </div>
+      <div>
+        <p className="text-sm font-semibold text-foreground">{title}</p>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{description}</p>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Main panel
+// ---------------------------------------------------------------------------
 
 export default function AssetsViewerPanel() {
   const client = useRozeniteDevToolsClient<AssetsViewerEventMap>({
     pluginId: ASSETS_VIEWER_PLUGIN_ID,
   });
-  const [folderPath, setFolderPath] = useState('');
-  const [assets, setAssets] = useState<string[]>([]);
+
+  const [folderPaths, setFolderPaths] = useState<string[]>([]);
+  const [assetItems, setAssetItems] = useState<AssetItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [failedAssets, setFailedAssets] = useState<Record<string, boolean>>({});
+  const [searchText, setSearchText] = useState('');
+  const [selectedFolderFilter, setSelectedFolderFilter] = useState<string>(ALL_FOLDERS_FILTER);
+  const [selectedExtension, setSelectedExtension] = useState('all');
+  const [selectedAssetPath, setSelectedAssetPath] = useState<string | null>(null);
+  const [pathCopied, setPathCopied] = useState(false);
+  const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const folderPathsRef = useRef<string[]>([]);
 
-  const loadAssets = useCallback(async (pathFromEvent: string) => {
-    if (!pathFromEvent) {
-      setAssets([]);
+  const loadAssets = useCallback(async (folderPathsFromEvent: string[]) => {
+    if (folderPathsFromEvent.length === 0) {
+      setAssetItems([]);
       return;
     }
 
     setIsLoading(true);
     setError(null);
     setFailedAssets({});
-
     try {
-      const response = await fetch(
-        `/__rozenite_assets_viewer/scan?folderPath=${encodeURIComponent(pathFromEvent)}`,
+      const responses = await Promise.all(
+        folderPathsFromEvent.map(async (folderPath) => {
+          const response = await fetch(
+            `/__rozenite_assets_viewer/scan?folderPath=${encodeURIComponent(folderPath)}`,
+          );
+          if (!response.ok) {
+            let errorMessage = `Unable to scan folder (${response.status})`;
+            try {
+              const errorPayload = (await response.json()) as { error?: string };
+              if (errorPayload.error) errorMessage = errorPayload.error;
+            } catch {
+              const fallback = await response.text();
+              if (fallback) errorMessage = fallback;
+            }
+            throw new Error(`${folderPath}: ${errorMessage}`);
+          }
+          return response.json() as Promise<ScanResponse>;
+        }),
       );
 
-      if (!response.ok) {
-        let errorMessage = `Unable to scan folder (${response.status})`;
-        try {
-          const errorPayload = (await response.json()) as { error?: string };
-          if (errorPayload.error) {
-            errorMessage = errorPayload.error;
-          }
-        } catch {
-          const fallbackMessage = await response.text();
-          if (fallbackMessage) {
-            errorMessage = fallbackMessage;
-          }
-        }
-        throw new Error(errorMessage);
-      }
+      const nextItems = responses.flatMap((payload) =>
+        (payload.assets ?? []).map((assetPath) =>
+          parseAssetItem(assetPath, payload.folderPath || ''),
+        ),
+      );
 
-      const payload = (await response.json()) as ScanResponse;
-      setAssets(payload.assets ?? []);
+      setAssetItems(nextItems);
     } catch (requestError) {
-      const message =
-        requestError instanceof Error
-          ? requestError.message
-          : 'Unexpected scan error';
-      setError(message);
-      setAssets([]);
+      setError(
+        requestError instanceof Error ? requestError.message : 'Unexpected scan error',
+      );
+      setAssetItems([]);
     } finally {
       setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (!client) {
-      return;
-    }
+    folderPathsRef.current = folderPaths;
+  }, [folderPaths]);
 
+  useEffect(() => {
+    if (!client) return;
     client.send('panel-ready', {});
 
-    const folderPathSubscription = client.onMessage(
-      'set-folder-path',
-      ({ folderPath: nextFolderPath }) => {
-        setFolderPath(nextFolderPath);
-        void loadAssets(nextFolderPath);
+    const folderPathSub = client.onMessage(
+      'set-folder-paths',
+      ({ folderPaths: nextFolderPaths }: { folderPaths: string[] }) => {
+        const normalizedFolderPaths = normalizeFolderPaths(nextFolderPaths);
+        if (areFolderPathListsEqual(folderPathsRef.current, normalizedFolderPaths)) {
+          return;
+        }
+
+        folderPathsRef.current = normalizedFolderPaths;
+        setFolderPaths(normalizedFolderPaths);
+        setSelectedFolderFilter(ALL_FOLDERS_FILTER);
+        void loadAssets(normalizedFolderPaths);
       },
     );
 
-    const refreshSubscription = client.onMessage('refresh-assets', () => {
-      if (folderPath) {
-        void loadAssets(folderPath);
-      }
+    const refreshSub = client.onMessage('refresh-assets', () => {
+      if (folderPathsRef.current.length > 0) void loadAssets(folderPathsRef.current);
     });
 
     return () => {
-      folderPathSubscription.remove();
-      refreshSubscription.remove();
+      folderPathSub.remove();
+      refreshSub.remove();
     };
-  }, [client, folderPath, loadAssets]);
+  }, [client, loadAssets]);
 
-  const content = useMemo(() => {
+  const visibleAssetItems = useMemo(
+    () =>
+      selectedFolderFilter === ALL_FOLDERS_FILTER
+        ? assetItems
+        : assetItems.filter((item) => item.folderPath === selectedFolderFilter),
+    [assetItems, selectedFolderFilter],
+  );
+
+  const folderOptions = useMemo(() => {
+    return folderPaths;
+  }, [folderPaths]);
+
+  const folderCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const item of assetItems) {
+      counts[item.folderPath] = (counts[item.folderPath] ?? 0) + 1;
+    }
+    return counts;
+  }, [assetItems]);
+
+  useEffect(() => {
+    if (selectedFolderFilter === ALL_FOLDERS_FILTER) return;
+    const stillExists = folderOptions.includes(selectedFolderFilter);
+    if (!stillExists) {
+      setSelectedFolderFilter(ALL_FOLDERS_FILTER);
+    }
+  }, [folderOptions, selectedFolderFilter]);
+
+  const extensionCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const item of visibleAssetItems) {
+      counts[item.extension] = (counts[item.extension] ?? 0) + 1;
+    }
+    return counts;
+  }, [visibleAssetItems]);
+
+  const extensionOptions = useMemo(
+    () => Object.keys(extensionCounts).sort((a, b) => a.localeCompare(b)),
+    [extensionCounts],
+  );
+
+  useEffect(() => {
+    if (selectedExtension === 'all') return;
+    if (!extensionOptions.includes(selectedExtension)) {
+      setSelectedExtension('all');
+    }
+  }, [extensionOptions, selectedExtension]);
+
+  const filteredAssets = useMemo(() => {
+    const normalizedSearch = searchText.trim().toLowerCase();
+    return visibleAssetItems.filter((item) => {
+      const extMatch = selectedExtension === 'all' || item.extension === selectedExtension;
+      const nameMatch =
+        normalizedSearch.length === 0 ||
+        item.fileName.toLowerCase().includes(normalizedSearch);
+      return extMatch && nameMatch;
+    });
+  }, [visibleAssetItems, searchText, selectedExtension]);
+
+  useEffect(() => {
+    if (!selectedAssetPath) return;
+    const stillVisible = filteredAssets.some((i) => i.path === selectedAssetPath);
+    if (!stillVisible) setSelectedAssetPath(null);
+  }, [filteredAssets, selectedAssetPath]);
+
+  const selectedAsset = useMemo(
+    () => (selectedAssetPath ? (assetItems.find((i) => i.path === selectedAssetPath) ?? null) : null),
+    [assetItems, selectedAssetPath],
+  );
+
+  const handleCopyPath = () => {
+    if (!selectedAsset) return;
+    void navigator.clipboard.writeText(selectedAsset.path);
+    setPathCopied(true);
+    if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
+    copyTimeoutRef.current = setTimeout(() => setPathCopied(false), 1500);
+  };
+
+  // Grid content
+  const renderGrid = () => {
     if (!client) {
-      return <p>Connecting to React Native...</p>;
+      return (
+        <EmptyState
+          icon={<IconPlugin />}
+          title="Connecting…"
+          description="Waiting for a connection to React Native."
+        />
+      );
     }
-
-    if (!folderPath) {
-      return <p>Waiting for folder path from useAssetsViewer.</p>;
+    if (folderPaths.length === 0) {
+      return (
+        <EmptyState
+          icon={<IconFolder />}
+          title="No folders configured"
+          description="Call useAssetsViewer({ folderPaths: ['/abs/path'] }) in your React Native app."
+        />
+      );
     }
-
     if (isLoading) {
-      return <p>Scanning folder...</p>;
+      return (
+        <EmptyState
+          icon={<IconRefresh className="animate-spin" />}
+          title="Scanning…"
+          description="Looking for assets in the folder."
+        />
+      );
     }
-
     if (error) {
-      return <p style={{ color: '#f87171' }}>{error}</p>;
+      return (
+        <EmptyState
+          icon={<IconImageOff />}
+          title="Scan failed"
+          description={error}
+        />
+      );
     }
-
-    if (assets.length === 0) {
-      return <p>No supported asset files found.</p>;
+    if (assetItems.length === 0) {
+      return (
+        <EmptyState
+          icon={<IconImage />}
+          title="No assets found"
+          description="No supported image or SVG files were found in this folder."
+        />
+      );
+    }
+    if (filteredAssets.length === 0) {
+      return (
+        <EmptyState
+          icon={<IconSearch />}
+          title="No results"
+          description="No assets match your current search or extension filter."
+        />
+      );
     }
 
     return (
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
-          gap: 12,
-        }}
-      >
-        {assets.map((assetPath) => {
-          const failedToLoad = Boolean(failedAssets[assetPath]);
-          const previewUrl = filePathToProxyUrl(assetPath);
-
-          return (
-            <div
-              key={assetPath}
-              style={{
-                border: '1px solid #2f3541',
-                borderRadius: 8,
-                padding: 8,
-                background: '#171b22',
-              }}
-            >
-              <div
-                style={{
-                  height: 120,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  background: '#0f1319',
-                  borderRadius: 6,
-                  overflow: 'hidden',
-                }}
-              >
-                {failedToLoad ? (
-                  <span style={{ fontSize: 12, color: '#fca5a5', textAlign: 'center' }}>
-                    Unable to load preview
-                  </span>
-                ) : (
-                  <img
-                    src={previewUrl}
-                    alt={assetPath}
-                    style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
-                    onError={() => {
-                      setFailedAssets((previous) => ({
-                        ...previous,
-                        [assetPath]: true,
-                      }));
-                    }}
-                  />
+      <ScrollArea className="h-full">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4 p-4">
+          {filteredAssets.map((asset) => {
+            const failed = Boolean(failedAssets[asset.path]);
+            const selected = selectedAssetPath === asset.path;
+            const parentPath = getParentPath(asset.path);
+            return (
+              <button
+                key={asset.path}
+                type="button"
+                onClick={() => setSelectedAssetPath(asset.path)}
+                className={cn(
+                  'group w-full overflow-hidden rounded-xl border text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  selected
+                    ? 'border-primary/60 bg-card shadow-[0_0_0_1px_hsl(var(--primary)/0.3)]'
+                    : 'border-border/80 bg-card/70 hover:-translate-y-0.5 hover:border-primary/35 hover:bg-card hover:shadow-lg hover:shadow-black/25',
                 )}
-              </div>
-              <div style={{ marginTop: 8, fontSize: 11, color: '#9aa4b2', wordBreak: 'break-all' }}>
-                {assetPath}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+              >
+                <div className="relative border-b border-border/70">
+                  <div className="checkerboard flex h-32 items-center justify-center">
+                    {failed ? (
+                      <div className="flex flex-col items-center gap-1.5 text-muted-foreground/60">
+                        <IconImageOff />
+                        <span className="text-[10px]">Preview unavailable</span>
+                      </div>
+                    ) : (
+                      <img
+                        src={filePathToProxyUrl(asset.path)}
+                        alt={asset.fileName}
+                        className="max-h-full max-w-full object-contain p-2 transition-transform duration-200 group-hover:scale-[1.03]"
+                        onError={() =>
+                          setFailedAssets((prev) => ({ ...prev, [asset.path]: true }))
+                        }
+                      />
+                    )}
+                  </div>
+                  {selected && (
+                    <div className="absolute inset-0 ring-1 ring-inset ring-primary/50" />
+                  )}
+                </div>
+
+                <div className="space-y-1 px-3 py-2.5">
+                  <div className="flex items-center gap-1.5">
+                    <p
+                      className="flex-1 truncate text-xs font-semibold text-foreground"
+                      title={asset.fileName}
+                    >
+                      {asset.fileName}
+                    </p>
+                    <Badge
+                      variant="secondary"
+                      className="shrink-0 px-1.5 py-0 text-[9px] uppercase tracking-wide"
+                    >
+                      {asset.extension}
+                    </Badge>
+                  </div>
+                  <p
+                    className="truncate text-[10px] leading-tight text-muted-foreground/80"
+                    title={parentPath}
+                  >
+                    {parentPath || '—'}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </ScrollArea>
     );
-  }, [assets, client, error, failedAssets, folderPath, isLoading]);
+  };
 
   return (
     <div
+      className="dark flex h-screen flex-col bg-background text-foreground"
       style={{
-        minHeight: '100vh',
-        padding: 16,
-        background: '#11151c',
-        color: '#f3f4f6',
-        fontFamily:
-          'ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif',
+        backgroundImage:
+          'radial-gradient(ellipse_70%_45%_at_50%_-22%, rgba(59,130,246,0.12), transparent)',
       }}
     >
-      <h1 style={{ marginTop: 0, marginBottom: 4 }}>Assets Viewer</h1>
-      <p style={{ marginTop: 0, marginBottom: 8, color: '#9aa4b2' }}>
-        Phase 1: filesystem scan with Metro-served asset previews.
-      </p>
-      <div style={{ fontSize: 12, color: '#9aa4b2', marginBottom: 12 }}>
-        <div>Folder: {folderPath || '-'}</div>
-        <div>Assets: {assets.length}</div>
+
+      {/* ── Top toolbar ──────────────────────────────────────────────── */}
+      <div className="flex shrink-0 items-center gap-3 border-b border-border bg-card/90 px-4 py-2.5 backdrop-blur-sm">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-primary/25 bg-primary/15 text-primary shadow-sm">
+            <IconImage className="h-4 w-4" />
+          </div>
+          <span className="text-sm font-semibold tracking-tight text-foreground">
+            Assets Viewer
+          </span>
+        </div>
+
+        {folderOptions.length > 0 && (
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md border border-border/80 bg-muted/35 px-2.5 py-1 text-[11px] text-muted-foreground">
+            <IconFolder className="h-3 w-3 shrink-0 text-muted-foreground/90" />
+            <span
+              className="truncate font-mono"
+              title={
+                selectedFolderFilter === ALL_FOLDERS_FILTER
+                  ? folderOptions.join('\n')
+                  : selectedFolderFilter
+              }
+            >
+              {selectedFolderFilter === ALL_FOLDERS_FILTER
+                ? `${folderOptions.length} folders`
+                : selectedFolderFilter}
+            </span>
+          </div>
+        )}
+
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {assetItems.length > 0 && (
+            <span className="rounded-md border border-border/70 bg-muted/35 px-2 py-1 text-[11px] text-muted-foreground">
+              {filteredAssets.length}
+              {filteredAssets.length !== assetItems.length && (
+                <span className="text-muted-foreground/50"> / {assetItems.length}</span>
+              )}{' '}
+              assets
+            </span>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 w-7 p-0"
+            title="Re-scan folders"
+            disabled={folderPaths.length === 0 || isLoading}
+            onClick={() => void loadAssets(folderPaths)}
+          >
+            <IconRefresh className={cn('h-3.5 w-3.5', isLoading && 'animate-spin')} />
+          </Button>
+        </div>
       </div>
-      {content}
+
+      {/* ── Filter bar ───────────────────────────────────────────────── */}
+      <div className="flex shrink-0 flex-col gap-2.5 border-b border-border bg-card/75 px-4 py-2.5">
+        <Input
+          placeholder="Search by filename…"
+          value={searchText}
+          onChange={(e) => setSearchText(e.target.value)}
+          startIcon={<IconSearch />}
+          endIcon={
+            searchText ? (
+              <button
+                type="button"
+                onClick={() => setSearchText('')}
+                className="flex items-center text-muted-foreground/60 transition-colors hover:text-foreground"
+              >
+                <IconX />
+              </button>
+            ) : undefined
+          }
+        />
+
+        {folderOptions.length > 0 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <button
+              type="button"
+              onClick={() => setSelectedFolderFilter(ALL_FOLDERS_FILTER)}
+              className={cn(
+                'shrink-0 rounded-full border px-3 py-1 text-[11px] font-medium transition-all',
+                selectedFolderFilter === ALL_FOLDERS_FILTER
+                  ? 'border-primary/50 bg-primary/15 text-primary shadow-[0_0_0_1px_hsl(var(--primary)/0.25)]'
+                  : 'border-border/80 bg-muted/35 text-muted-foreground hover:border-border hover:text-foreground',
+              )}
+            >
+              All folders · {assetItems.length}
+            </button>
+            {folderOptions.map((folderPath) => (
+              <button
+                key={folderPath}
+                type="button"
+                onClick={() => setSelectedFolderFilter(folderPath)}
+                className={cn(
+                  'shrink-0 rounded-full border px-3 py-1 text-[11px] font-medium transition-all',
+                  selectedFolderFilter === folderPath
+                    ? 'border-primary/50 bg-primary/15 text-primary shadow-[0_0_0_1px_hsl(var(--primary)/0.25)]'
+                    : 'border-border/80 bg-muted/35 text-muted-foreground hover:border-border hover:text-foreground',
+                )}
+                title={folderPath}
+              >
+                {folderPath.split('/').pop() || folderPath} · {folderCounts[folderPath] ?? 0}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {extensionOptions.length > 0 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <button
+              type="button"
+              onClick={() => setSelectedExtension('all')}
+              className={cn(
+                'shrink-0 rounded-full border px-3 py-1 text-[11px] font-medium transition-all',
+                selectedExtension === 'all'
+                  ? 'border-primary/50 bg-primary/15 text-primary shadow-[0_0_0_1px_hsl(var(--primary)/0.25)]'
+                  : 'border-border/80 bg-muted/35 text-muted-foreground hover:border-border hover:text-foreground',
+              )}
+            >
+              All · {assetItems.length}
+            </button>
+            {extensionOptions.map((ext) => (
+              <button
+                key={ext}
+                type="button"
+                onClick={() => setSelectedExtension(ext)}
+                className={cn(
+                  'shrink-0 rounded-full border px-3 py-1 text-[11px] font-medium transition-all',
+                  selectedExtension === ext
+                    ? 'border-primary/50 bg-primary/15 text-primary shadow-[0_0_0_1px_hsl(var(--primary)/0.25)]'
+                    : 'border-border/80 bg-muted/35 text-muted-foreground hover:border-border hover:text-foreground',
+                )}
+              >
+                .{ext} · {extensionCounts[ext]}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* ── Main content ─────────────────────────────────────────────── */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+
+        {/* Grid */}
+        <div
+          className={cn(
+            'min-w-0 transition-all duration-200',
+            selectedAsset ? 'w-[58%] border-r border-border bg-background/40' : 'w-full',
+          )}
+        >
+          {renderGrid()}
+        </div>
+
+        {/* Details panel */}
+        {selectedAsset && (
+          <div className="flex w-[42%] min-w-[340px] flex-col overflow-hidden bg-card/70">
+            {/* Details header */}
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+              <div className="flex min-w-0 items-center gap-2">
+                <Badge variant="secondary" className="shrink-0 uppercase tracking-wide text-[10px]">
+                  {selectedAsset.extension}
+                </Badge>
+                <span
+                  className="truncate text-sm font-medium text-foreground"
+                  title={selectedAsset.fileName}
+                >
+                  {selectedAsset.fileName}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedAssetPath(null)}
+                className="shrink-0 rounded-md p-1 text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground"
+                title="Close"
+              >
+                <IconX />
+              </button>
+            </div>
+
+            <ScrollArea className="flex-1">
+              <div className="space-y-4 p-4">
+                {/* Preview */}
+                <div className="overflow-hidden rounded-xl border border-border/80 bg-muted/25">
+                  <div className="checkerboard flex h-64 items-center justify-center">
+                    <img
+                      src={filePathToProxyUrl(selectedAsset.path)}
+                      alt={selectedAsset.fileName}
+                      className="max-h-full max-w-full object-contain p-3"
+                    />
+                  </div>
+                </div>
+
+                {/* Metadata */}
+                <div className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border/80 bg-background/40 shadow-sm">
+                  <MetaRow label="Filename" value={selectedAsset.fileName} />
+                  <MetaRow label="Extension" value={`.${selectedAsset.extension}`} mono />
+                  <div className="flex items-start justify-between gap-3 px-3.5 py-2.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="mb-1 text-[10px] uppercase tracking-wider text-muted-foreground/70">
+                        Full path
+                      </p>
+                      <p
+                        className="break-all font-mono text-xs leading-relaxed text-foreground/85"
+                        title={selectedAsset.path}
+                      >
+                        {selectedAsset.path}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCopyPath}
+                      title="Copy path"
+                      className={cn(
+                        'mt-5 shrink-0 rounded-md p-1.5 transition-all',
+                        pathCopied
+                          ? 'bg-green-500/15 text-green-400'
+                          : 'text-muted-foreground/60 hover:bg-muted hover:text-foreground',
+                      )}
+                    >
+                      {pathCopied ? <IconCheck /> : <IconCopy />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </ScrollArea>
+          </div>
+        )}
+
+        {/* Placeholder when nothing selected */}
+        {!selectedAsset && assetItems.length > 0 && (
+          <div className="hidden w-0" />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function MetaRow({
+  label,
+  value,
+  mono = false,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+}) {
+  return (
+    <div className="px-3.5 py-2.5">
+      <p className="mb-0.5 text-[10px] uppercase tracking-wider text-muted-foreground/70">
+        {label}
+      </p>
+      <p className={cn('text-xs text-foreground/90', mono && 'font-mono')}>
+        {value}
+      </p>
     </div>
   );
 }

@@ -1,12 +1,23 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useRozeniteDevToolsClient } from '@rozenite/plugin-bridge';
 import { ASSETS_VIEWER_PLUGIN_ID, AssetsViewerEventMap } from '../shared';
 
 export type UseAssetsViewerOptions = {
-  folderPath: string;
+  folderPaths: string[];
 };
 
-export const useAssetsViewer = ({ folderPath }: UseAssetsViewerOptions) => {
+const normalizeFolderPaths = (folderPaths: string[]) =>
+  Array.from(
+    new Set(
+      folderPaths
+        .map((folderPath) => folderPath.trim())
+        .filter((folderPath) => folderPath.length > 0),
+    ),
+  );
+
+const toFolderPathsSignature = (folderPaths: string[]) => folderPaths.join('\u0000');
+
+export const useAssetsViewer = ({ folderPaths }: UseAssetsViewerOptions) => {
   const client = useRozeniteDevToolsClient<AssetsViewerEventMap>({
     pluginId: ASSETS_VIEWER_PLUGIN_ID,
   });
@@ -19,13 +30,41 @@ export const useAssetsViewer = ({ folderPath }: UseAssetsViewerOptions) => {
     client.send('refresh-assets', { requestedAt: Date.now() });
   }, [client]);
 
-  useEffect(() => {
-    if (!client || !folderPath) {
-      return;
-    }
+  const normalizedFolderPaths = useMemo(
+    () => normalizeFolderPaths(folderPaths),
+    [folderPaths],
+  );
+  const normalizedFolderPathsSignature = useMemo(
+    () => toFolderPathsSignature(normalizedFolderPaths),
+    [normalizedFolderPaths],
+  );
+  const latestFolderPathsRef = useRef<string[]>([]);
+  const lastSentSignatureRef = useRef('');
 
-    client.send('set-folder-path', { folderPath });
-  }, [client, folderPath]);
+  useEffect(() => {
+    latestFolderPathsRef.current = normalizedFolderPaths;
+  }, [normalizedFolderPathsSignature]);
+
+  const sendFolderPathsIfChanged = useCallback(
+    (paths: string[]) => {
+      if (!client || paths.length === 0) {
+        return;
+      }
+
+      const nextSignature = toFolderPathsSignature(paths);
+      if (nextSignature === lastSentSignatureRef.current) {
+        return;
+      }
+
+      lastSentSignatureRef.current = nextSignature;
+      client.send('set-folder-paths', { folderPaths: paths });
+    },
+    [client],
+  );
+
+  useEffect(() => {
+    sendFolderPathsIfChanged(normalizedFolderPaths);
+  }, [normalizedFolderPathsSignature, normalizedFolderPaths, sendFolderPathsIfChanged]);
 
   useEffect(() => {
     if (!client) {
@@ -33,15 +72,21 @@ export const useAssetsViewer = ({ folderPath }: UseAssetsViewerOptions) => {
     }
 
     const panelReadySubscription = client.onMessage('panel-ready', () => {
-      if (folderPath) {
-        client.send('set-folder-path', { folderPath });
+      const latestFolderPaths = latestFolderPathsRef.current;
+      if (latestFolderPaths.length === 0) {
+        return;
       }
+
+      // Always send on panel-ready so a late-opened panel receives initial state.
+      const nextSignature = toFolderPathsSignature(latestFolderPaths);
+      lastSentSignatureRef.current = nextSignature;
+      client.send('set-folder-paths', { folderPaths: latestFolderPaths });
     });
 
     return () => {
       panelReadySubscription.remove();
     };
-  }, [client, folderPath]);
+  }, [client, sendFolderPathsIfChanged]);
 
   return {
     refresh,

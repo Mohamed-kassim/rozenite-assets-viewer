@@ -5,4 +5,8 @@ export default {
       source: './src/assets-viewer.tsx',
     },
   ],
+  tailwind: {
+    config: './tailwind.config.ts',
+    postcss: './postcss.config.js',
+  },
 };
