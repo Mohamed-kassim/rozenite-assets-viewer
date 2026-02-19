@@ -238,6 +238,9 @@ const filePathToProxyUrl = (filePath: string) =>
 
 const ALL_FOLDERS_FILTER = '__all_folders__';
 const ALL_CATEGORIES_FILTER = '__all_categories__';
+const MIN_PREVIEW_ZOOM = 0.5;
+const MAX_PREVIEW_ZOOM = 5;
+const PREVIEW_ZOOM_STEP = 0.25;
 
 const VIDEO_EXTENSIONS = new Set(['mp4', 'webm', 'mov', 'm4v', 'avi', 'mkv']);
 const ANIMATION_EXTENSIONS = new Set(['json', 'lottie', 'riv']);
@@ -323,9 +326,13 @@ function EmptyState({
 function LottieJsonPreview({
   src,
   onError,
+  zoom,
+  offset,
 }: {
   src: string;
   onError: () => void;
+  zoom: number;
+  offset: { x: number; y: number };
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const animationRef = useRef<AnimationItem | null>(null);
@@ -366,10 +373,22 @@ function LottieJsonPreview({
   };
 
   return (
-    <div className="flex h-full flex-col">
-      <div ref={containerRef} className="h-full w-full" />
-      <div className="flex justify-end border-t border-border/70 bg-background/50 p-2">
-        <Button variant="outline" size="sm" onClick={togglePlayback}>
+    <div className="relative h-full w-full overflow-hidden">
+      <div className="flex h-full items-center justify-center overflow-hidden">
+        <div
+          className="h-full w-full origin-center"
+          style={{
+            transform: `translate(${offset.x}px, ${offset.y}px) scale(${zoom})`,
+          }}
+        >
+          <div ref={containerRef} className="h-full w-full" />
+        </div>
+      </div>
+      <div
+        data-preview-controls="true"
+        className="absolute bottom-2 right-2 z-10 rounded-md border border-border/80 bg-background/80 p-1 backdrop-blur-sm"
+      >
+        <Button variant="outline" size="sm" className="h-6 px-2 text-[11px]" onClick={togglePlayback}>
           {isPlaying ? 'Pause' : 'Play'}
         </Button>
       </div>
@@ -380,9 +399,13 @@ function LottieJsonPreview({
 function DotLottiePreview({
   src,
   onError,
+  zoom,
+  offset,
 }: {
   src: string;
   onError: () => void;
+  zoom: number;
+  offset: { x: number; y: number };
 }) {
   const dotLottieRef = useRef<{
     play: () => void;
@@ -402,20 +425,31 @@ function DotLottiePreview({
   };
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="h-full w-full" onError={onError}>
-        <DotLottieReact
-          src={src}
-          loop
-          autoplay
-          dotLottieRefCallback={(instance) => {
-            dotLottieRef.current = instance as typeof dotLottieRef.current;
+    <div className="relative h-full w-full overflow-hidden">
+      <div className="flex h-full items-center justify-center overflow-hidden">
+        <div
+          className="h-full w-full origin-center"
+          style={{
+            transform: `translate(${offset.x}px, ${offset.y}px) scale(${zoom})`,
           }}
-          className="h-full w-full"
-        />
+          onError={onError}
+        >
+          <DotLottieReact
+            src={src}
+            loop
+            autoplay
+            dotLottieRefCallback={(instance) => {
+              dotLottieRef.current = instance as typeof dotLottieRef.current;
+            }}
+            className="h-full w-full"
+          />
+        </div>
       </div>
-      <div className="flex justify-end border-t border-border/70 bg-background/50 p-2">
-        <Button variant="outline" size="sm" onClick={togglePlayback}>
+      <div
+        data-preview-controls="true"
+        className="absolute bottom-2 right-2 z-10 rounded-md border border-border/80 bg-background/80 p-1 backdrop-blur-sm"
+      >
+        <Button variant="outline" size="sm" className="h-6 px-2 text-[11px]" onClick={togglePlayback}>
           {isPlaying ? 'Pause' : 'Play'}
         </Button>
       </div>
@@ -426,16 +460,46 @@ function DotLottiePreview({
 function RivePreview({
   src,
   onError,
+  zoom,
+  offset,
 }: {
   src: string;
   onError: () => void;
+  zoom: number;
+  offset: { x: number; y: number };
 }) {
   const [isPlaying, setIsPlaying] = useState(true);
-  const { RiveComponent, rive } = useRive({
-    src,
-    autoplay: true,
-    onLoadError: onError,
-  });
+  const activeTrackRef = useRef<string | null>(null);
+  const riveOptions = useMemo(
+    () => ({
+      src,
+      autoplay: false,
+      automaticallyHandleEvents: true,
+      onLoadError: onError,
+    }),
+    [onError, src],
+  );
+  const { RiveComponent, rive } = useRive(riveOptions);
+
+  useEffect(() => {
+    if (!rive) return;
+
+    const stateMachineNames = rive.stateMachineNames ?? [];
+    const animationNames = rive.animationNames ?? [];
+
+    const nextTrack = stateMachineNames[0] ?? animationNames[0] ?? null;
+    activeTrackRef.current = nextTrack;
+
+    if (nextTrack) {
+      rive.play(nextTrack);
+      setIsPlaying(true);
+      return;
+    }
+
+    // Fall back to default play if track names are not exposed.
+    rive.play();
+    setIsPlaying(true);
+  }, [rive]);
 
   const togglePlayback = () => {
     if (!rive) return;
@@ -444,17 +508,31 @@ function RivePreview({
       setIsPlaying(false);
       return;
     }
-    rive.play();
+    if (activeTrackRef.current) {
+      rive.play(activeTrackRef.current);
+    } else {
+      rive.play();
+    }
     setIsPlaying(true);
   };
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="h-full w-full">
-        <RiveComponent />
+    <div className="relative h-full w-full overflow-hidden">
+      <div className="flex h-full items-center justify-center overflow-hidden">
+        <div
+          className="h-full w-full origin-center"
+          style={{
+            transform: `translate(${offset.x}px, ${offset.y}px) scale(${zoom})`,
+          }}
+        >
+          <RiveComponent />
+        </div>
       </div>
-      <div className="flex justify-end border-t border-border/70 bg-background/50 p-2">
-        <Button variant="outline" size="sm" onClick={togglePlayback}>
+      <div
+        data-preview-controls="true"
+        className="absolute bottom-2 right-2 z-10 rounded-md border border-border/80 bg-background/80 p-1 backdrop-blur-sm"
+      >
+        <Button variant="outline" size="sm" className="h-6 px-2 text-[11px]" onClick={togglePlayback}>
           {isPlaying ? 'Pause' : 'Play'}
         </Button>
       </div>
@@ -482,9 +560,16 @@ export default function AssetsViewerPanel() {
   const [selectedExtension, setSelectedExtension] = useState('all');
   const [selectedAssetPath, setSelectedAssetPath] = useState<string | null>(null);
   const [selectedPreviewError, setSelectedPreviewError] = useState<string | null>(null);
+  const [previewZoom, setPreviewZoom] = useState(1);
+  const [previewOffset, setPreviewOffset] = useState({ x: 0, y: 0 });
+  const [isPreviewPanning, setIsPreviewPanning] = useState(false);
   const [pathCopied, setPathCopied] = useState(false);
   const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const folderPathsRef = useRef<string[]>([]);
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
+  const pointerStartOffsetRef = useRef({ x: 0, y: 0 });
+  const zoomHoldIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const zoomHoldTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadAssets = useCallback(async (folderPathsFromEvent: string[]) => {
     if (folderPathsFromEvent.length === 0) {
@@ -663,7 +748,116 @@ export default function AssetsViewerPanel() {
 
   useEffect(() => {
     setSelectedPreviewError(null);
+    setPreviewZoom(1);
+    setPreviewOffset({ x: 0, y: 0 });
+    setIsPreviewPanning(false);
+    pointerStartRef.current = null;
   }, [selectedAssetPath]);
+
+  const canZoomSelectedAsset = Boolean(selectedAsset && selectedAsset.category !== 'video');
+  const handleRivePreviewError = useCallback(() => {
+    setSelectedPreviewError('rive-error');
+  }, []);
+  const handleDotLottiePreviewError = useCallback(() => {
+    setSelectedPreviewError('dotlottie-error');
+  }, []);
+  const handleLottieJsonPreviewError = useCallback(() => {
+    setSelectedPreviewError('lottie-json-error');
+  }, []);
+
+  const handleZoomReset = () => {
+    setPreviewZoom(1);
+    setPreviewOffset({ x: 0, y: 0 });
+  };
+
+  const clearZoomHold = () => {
+    if (zoomHoldTimeoutRef.current) {
+      clearTimeout(zoomHoldTimeoutRef.current);
+      zoomHoldTimeoutRef.current = null;
+    }
+    if (zoomHoldIntervalRef.current) {
+      clearInterval(zoomHoldIntervalRef.current);
+      zoomHoldIntervalRef.current = null;
+    }
+  };
+
+  const applyZoomStep = (direction: 'in' | 'out') => {
+    if (direction === 'in') {
+      setPreviewZoom((prev) => Math.min(MAX_PREVIEW_ZOOM, prev + PREVIEW_ZOOM_STEP));
+      return;
+    }
+    setPreviewZoom((prev) => {
+      const next = Math.max(MIN_PREVIEW_ZOOM, prev - PREVIEW_ZOOM_STEP);
+      if (next <= 1) {
+        setPreviewOffset({ x: 0, y: 0 });
+      }
+      return next;
+    });
+  };
+
+  const startZoomHold = (direction: 'in' | 'out') => {
+    clearZoomHold();
+    applyZoomStep(direction);
+    zoomHoldTimeoutRef.current = setTimeout(() => {
+      zoomHoldIntervalRef.current = setInterval(() => {
+        setPreviewZoom((prev) => {
+          if (direction === 'in') {
+            const next = Math.min(MAX_PREVIEW_ZOOM, prev + PREVIEW_ZOOM_STEP);
+            if (next >= MAX_PREVIEW_ZOOM) clearZoomHold();
+            return next;
+          }
+
+          const next = Math.max(MIN_PREVIEW_ZOOM, prev - PREVIEW_ZOOM_STEP);
+          if (next <= 1) {
+            setPreviewOffset({ x: 0, y: 0 });
+          }
+          if (next <= MIN_PREVIEW_ZOOM) clearZoomHold();
+          return next;
+        });
+      }, 80);
+    }, 280);
+  };
+
+  useEffect(() => {
+    return () => {
+      clearZoomHold();
+    };
+  }, []);
+
+  const handlePreviewPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!canZoomSelectedAsset || previewZoom <= 1) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('[data-preview-controls="true"]')) return;
+    if (event.button !== 0) return;
+    event.preventDefault();
+    pointerStartRef.current = { x: event.clientX, y: event.clientY };
+    pointerStartOffsetRef.current = previewOffset;
+    setIsPreviewPanning(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handlePreviewPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!isPreviewPanning || !pointerStartRef.current) return;
+    event.preventDefault();
+    const dx = event.clientX - pointerStartRef.current.x;
+    const dy = event.clientY - pointerStartRef.current.y;
+    setPreviewOffset({
+      x: pointerStartOffsetRef.current.x + dx,
+      y: pointerStartOffsetRef.current.y + dy,
+    });
+  };
+
+  const handlePreviewPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    pointerStartRef.current = null;
+    setIsPreviewPanning(false);
+  };
+
+  const handlePreviewDragStart = (event: React.DragEvent<HTMLElement>) => {
+    event.preventDefault();
+  };
 
   const handleCopyPath = () => {
     if (!selectedAsset) return;
@@ -732,7 +926,7 @@ export default function AssetsViewerPanel() {
 
     return (
       <ScrollArea className="h-full">
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4 p-4">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-3 p-4">
           {filteredAssets.map((asset) => {
             const failed = Boolean(failedAssets[asset.path]);
             const selected = selectedAssetPath === asset.path;
@@ -743,14 +937,14 @@ export default function AssetsViewerPanel() {
                 type="button"
                 onClick={() => setSelectedAssetPath(asset.path)}
                 className={cn(
-                  'group w-full overflow-hidden rounded-xl border text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  'group w-full overflow-hidden rounded-xl border text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   selected
                     ? 'border-primary/60 bg-card shadow-[0_0_0_1px_hsl(var(--primary)/0.3)]'
-                    : 'border-border/80 bg-card/70 hover:-translate-y-0.5 hover:border-primary/35 hover:bg-card hover:shadow-lg hover:shadow-black/25',
+                    : 'border-border/80 bg-card/70 hover:border-primary/35 hover:bg-card hover:shadow-md hover:shadow-black/20',
                 )}
               >
                 <div className="relative border-b border-border/70">
-                  <div className="checkerboard flex h-32 items-center justify-center">
+                  <div className="checkerboard flex h-24 items-center justify-center">
                     {failed ? (
                       <div className="flex flex-col items-center gap-1.5 text-muted-foreground/60">
                         <IconImageOff />
@@ -788,7 +982,7 @@ export default function AssetsViewerPanel() {
                       <img
                         src={filePathToProxyUrl(asset.path)}
                         alt={asset.fileName}
-                        className="max-h-full max-w-full object-contain p-2 transition-transform duration-200 group-hover:scale-[1.03]"
+                        className="max-h-full max-w-full object-contain p-2"
                         onError={() =>
                           setFailedAssets((prev) => ({ ...prev, [asset.path]: true }))
                         }
@@ -1013,7 +1207,7 @@ export default function AssetsViewerPanel() {
         {/* Grid */}
         <div
           className={cn(
-            'min-w-0 transition-all duration-200',
+            'min-w-0',
             selectedAsset ? 'w-[58%] border-r border-border bg-background/40' : 'w-full',
           )}
         >
@@ -1058,6 +1252,7 @@ export default function AssetsViewerPanel() {
                       </div>
                     ) : selectedAsset.category === 'video' ? (
                       <video
+                        key={selectedAsset.path}
                         src={filePathToProxyUrl(selectedAsset.path)}
                         className="h-full w-full bg-black object-contain"
                         controls
@@ -1065,28 +1260,158 @@ export default function AssetsViewerPanel() {
                         onError={() => setSelectedPreviewError('video-error')}
                       />
                     ) : selectedAsset.category === 'animation' ? (
-                      selectedAsset.extension === 'riv' ? (
-                        <RivePreview
-                          src={filePathToProxyUrl(selectedAsset.path)}
-                          onError={() => setSelectedPreviewError('rive-error')}
-                        />
-                      ) : selectedAsset.extension === 'lottie' ? (
-                        <DotLottiePreview
-                          src={filePathToProxyUrl(selectedAsset.path)}
-                          onError={() => setSelectedPreviewError('dotlottie-error')}
-                        />
-                      ) : (
-                        <LottieJsonPreview
-                          src={filePathToProxyUrl(selectedAsset.path)}
-                          onError={() => setSelectedPreviewError('lottie-json-error')}
-                        />
-                      )
+                      <div
+                        className={cn(
+                          'relative h-full w-full select-none overflow-hidden touch-none',
+                          previewZoom > 1 ? 'cursor-grab' : 'cursor-default',
+                          isPreviewPanning && 'cursor-grabbing',
+                        )}
+                        onPointerDown={handlePreviewPointerDown}
+                        onPointerMove={handlePreviewPointerMove}
+                        onPointerUp={handlePreviewPointerUp}
+                        onPointerCancel={handlePreviewPointerUp}
+                        onDragStart={handlePreviewDragStart}
+                      >
+                        {canZoomSelectedAsset && (
+                          <div
+                            data-preview-controls="true"
+                            className="absolute right-2 top-2 z-10 flex items-center gap-1 rounded-md border border-border/80 bg-background/80 p-1 backdrop-blur-sm"
+                          >
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-6 px-2 text-[11px]"
+                              onPointerDown={(event) => {
+                                event.preventDefault();
+                                startZoomHold('out');
+                              }}
+                              onPointerUp={clearZoomHold}
+                              onPointerLeave={clearZoomHold}
+                              onPointerCancel={clearZoomHold}
+                              disabled={previewZoom <= MIN_PREVIEW_ZOOM}
+                            >
+                              -
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-6 px-2 text-[10px]"
+                              onClick={handleZoomReset}
+                            >
+                              {Math.round(previewZoom * 100)}%
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-6 px-2 text-[11px]"
+                              onPointerDown={(event) => {
+                                event.preventDefault();
+                                startZoomHold('in');
+                              }}
+                              onPointerUp={clearZoomHold}
+                              onPointerLeave={clearZoomHold}
+                              onPointerCancel={clearZoomHold}
+                              disabled={previewZoom >= MAX_PREVIEW_ZOOM}
+                            >
+                              +
+                            </Button>
+                          </div>
+                        )}
+                        {selectedAsset.extension === 'riv' ? (
+                          <RivePreview
+                            key={selectedAsset.path}
+                            src={filePathToProxyUrl(selectedAsset.path)}
+                            onError={handleRivePreviewError}
+                            zoom={previewZoom}
+                            offset={previewOffset}
+                          />
+                        ) : selectedAsset.extension === 'lottie' ? (
+                          <DotLottiePreview
+                            key={selectedAsset.path}
+                            src={filePathToProxyUrl(selectedAsset.path)}
+                            onError={handleDotLottiePreviewError}
+                            zoom={previewZoom}
+                            offset={previewOffset}
+                          />
+                        ) : (
+                          <LottieJsonPreview
+                            key={selectedAsset.path}
+                            src={filePathToProxyUrl(selectedAsset.path)}
+                            onError={handleLottieJsonPreviewError}
+                            zoom={previewZoom}
+                            offset={previewOffset}
+                          />
+                        )}
+                      </div>
                     ) : (
-                      <div className="flex h-full items-center justify-center">
+                      <div
+                        className={cn(
+                          'relative flex h-full select-none items-center justify-center overflow-hidden touch-none',
+                          previewZoom > 1 ? 'cursor-grab' : 'cursor-default',
+                          isPreviewPanning && 'cursor-grabbing',
+                        )}
+                        onPointerDown={handlePreviewPointerDown}
+                        onPointerMove={handlePreviewPointerMove}
+                        onPointerUp={handlePreviewPointerUp}
+                        onPointerCancel={handlePreviewPointerUp}
+                        onDragStart={handlePreviewDragStart}
+                      >
+                        {canZoomSelectedAsset && (
+                          <div
+                            data-preview-controls="true"
+                            className="absolute right-2 top-2 z-10 flex items-center gap-1 rounded-md border border-border/80 bg-background/80 p-1 backdrop-blur-sm"
+                          >
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-6 px-2 text-[11px]"
+                              onPointerDown={(event) => {
+                                event.preventDefault();
+                                startZoomHold('out');
+                              }}
+                              onPointerUp={clearZoomHold}
+                              onPointerLeave={clearZoomHold}
+                              onPointerCancel={clearZoomHold}
+                              disabled={previewZoom <= MIN_PREVIEW_ZOOM}
+                            >
+                              -
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-6 px-2 text-[10px]"
+                              onClick={handleZoomReset}
+                            >
+                              {Math.round(previewZoom * 100)}%
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-6 px-2 text-[11px]"
+                              onPointerDown={(event) => {
+                                event.preventDefault();
+                                startZoomHold('in');
+                              }}
+                              onPointerUp={clearZoomHold}
+                              onPointerLeave={clearZoomHold}
+                              onPointerCancel={clearZoomHold}
+                              disabled={previewZoom >= MAX_PREVIEW_ZOOM}
+                            >
+                              +
+                            </Button>
+                          </div>
+                        )}
                         <img
+                          key={selectedAsset.path}
                           src={filePathToProxyUrl(selectedAsset.path)}
                           alt={selectedAsset.fileName}
                           className="max-h-full max-w-full object-contain p-3"
+                          draggable={false}
+                          style={{
+                            transform: `translate(${previewOffset.x}px, ${previewOffset.y}px) scale(${previewZoom})`,
+                            userSelect: 'none',
+                            WebkitUserDrag: 'none',
+                          }}
                           onError={() => setSelectedPreviewError('image-error')}
                         />
                       </div>
@@ -1097,8 +1422,6 @@ export default function AssetsViewerPanel() {
                 {/* Metadata */}
                 <div className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border/80 bg-background/40 shadow-sm">
                   <MetaRow label="Filename" value={selectedAsset.fileName} />
-                  <MetaRow label="Category" value={CATEGORY_LABELS[selectedAsset.category]} />
-                  <MetaRow label="Extension" value={`.${selectedAsset.extension}`} mono />
                   <div className="flex items-start justify-between gap-3 px-3.5 py-2.5">
                     <div className="min-w-0 flex-1">
                       <p className="mb-1 text-[10px] uppercase tracking-wider text-muted-foreground/70">
