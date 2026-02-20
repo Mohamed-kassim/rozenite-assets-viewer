@@ -9,6 +9,14 @@ A Rozenite plugin that lets you browse image, animation, and video files from yo
 - Refresh assets on demand from your app runtime
 - Keep access scoped to files scanned by the plugin
 
+## Demo
+
+
+
+https://github.com/user-attachments/assets/2873b8a2-ff2c-4f29-a0de-521a8a60ec4f
+
+
+
 ## Installation
 
 ```bash
