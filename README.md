@@ -19,31 +19,39 @@ npm install rozenite-assets-viewer
 
 ### 1. Add the Metro enhancer
 
-Use the package Metro helper so the DevTools panel can scan and serve your assets.
+Use `withRozenite` and compose `withRozeniteAssetsViewer` inside `enhanceMetroConfig`.
 
 ```js
 // metro.config.js
+const { withRozenite } = require('@rozenite/metro');
 const { withRozeniteAssetsViewer } = require('rozenite-assets-viewer/metro');
 
-module.exports = withRozeniteAssetsViewer({
-  // your Metro config
-});
+module.exports = withRozenite(
+  withSentryConfig(
+    wrapWithReanimatedMetroConfig(mergeConfig(defaultConfig, config))
+  ),
+  {
+    enabled: process.env.WITH_ROZENITE === 'true',
+    enhanceMetroConfig: (configuration) => withRozeniteAssetsViewer(configuration),
+  }
+);
 ```
 
-If you already compose multiple Metro enhancers, include `withRozeniteAssetsViewer` in that chain.
-
-Example with multiple enhancers:
+If you need multiple Rozenite Metro plugins, chain them inside `enhanceMetroConfig`:
 
 ```js
 // metro.config.js
-const { composeMetroConfigTransformers } = require('@rozenite/tools');
+const { withRozenite } = require('@rozenite/metro');
 const { withRozeniteAssetsViewer } = require('rozenite-assets-viewer/metro');
-const { withSomeOtherEnhancer } = require('some-other-package/metro');
+const {
+  withRozeniteRequireProfiler,
+} = require('@rozenite/require-profiler-plugin/metro');
 
-module.exports = composeMetroConfigTransformers(
-  withRozeniteAssetsViewer,
-  withSomeOtherEnhancer,
-)(/* your metro config */);
+module.exports = withRozenite(baseMetroConfig, {
+  enabled: process.env.WITH_ROZENITE === 'true',
+  enhanceMetroConfig: (configuration) =>
+    withRozeniteRequireProfiler(withRozeniteAssetsViewer(configuration)),
+});
 ```
 
 ### 2. Register folders in your app
@@ -58,11 +66,10 @@ function App() {
     folderPaths: ['src/assets'],
   });
 
-  return null;
-}
+ }
 ```
 
-If your asset folders live in different roots, pass absolute paths in `folderPaths`.
+You can pass absolute and relative paths too in `folderPaths`.
 
 ```tsx
 import { useAssetsViewer } from 'rozenite-assets-viewer';
@@ -70,7 +77,7 @@ import { useAssetsViewer } from 'rozenite-assets-viewer';
 function App() {
   useAssetsViewer({
     folderPaths: [
-      '/Users/you/monorepo/apps/mobile/src/assets',
+      '../../apps/mobile/src/assets',
       '/Users/you/monorepo/packages/shared-assets/icons',
     ],
   });
@@ -87,10 +94,6 @@ import { useAssetsViewer } from 'rozenite-assets-viewer';
 const workspaceRoot = process.env.WORKSPACE_ROOT;
 
 function App() {
-  if (!workspaceRoot) {
-    return null;
-  }
-
   useAssetsViewer({
     folderPaths: [
       `${workspaceRoot}/apps/mobile/src/assets`,
@@ -98,14 +101,13 @@ function App() {
     ],
   });
 
-  return null;
 }
 ```
 
 Example `.env`:
 
 ```bash
-WORKSPACE_ROOT=/Users/you/monorepo
+WORKSPACE_ROOT=/Users/you/repo
 ```
 
 ### 3. Open the Assets panel
