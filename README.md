@@ -35,9 +35,7 @@ const { withRozenite } = require('@rozenite/metro');
 const { withRozeniteAssetsViewer } = require('rozenite-assets-viewer/metro');
 
 module.exports = withRozenite(
-  withSentryConfig(
-    wrapWithReanimatedMetroConfig(mergeConfig(defaultConfig, config))
-  ),
+  baseMetroConfig,
   {
     enabled: process.env.WITH_ROZENITE === 'true',
     enhanceMetroConfig: (configuration) => withRozeniteAssetsViewer(configuration),
@@ -92,30 +90,6 @@ function App() {
 
   return null;
 }
-```
-
-Team setup with env-based workspace root:
-
-```tsx
-import { useAssetsViewer } from 'rozenite-assets-viewer';
-
-const workspaceRoot = process.env.WORKSPACE_ROOT;
-
-function App() {
-  useAssetsViewer({
-    folderPaths: [
-      `${workspaceRoot}/apps/mobile/src/assets`,
-      `${workspaceRoot}/packages/shared-assets/icons`,
-    ],
-  });
-
-}
-```
-
-Example `.env`:
-
-```bash
-WORKSPACE_ROOT=/Users/you/repo
 ```
 
 ### 3. Open the Assets panel
