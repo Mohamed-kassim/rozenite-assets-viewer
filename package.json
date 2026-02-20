@@ -1,11 +1,35 @@
 {
   "name": "rozenite-assets-viewer",
   "version": "0.0.1",
-  "description": "rozenite-assets-viewer",
+  "description": "Rozenite plugin for browsing image, animation, and video assets in React Native DevTools.",
+  "keywords": [
+    "react-native",
+    "rozenite",
+    "devtools",
+    "assets",
+    "lottie",
+    "rive"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CodeByRahulSaini/rozenite-assets-viewer.git"
+  },
+  "homepage": "https://github.com/CodeByRahulSaini/rozenite-assets-viewer.git#readme",
+  "bugs": {
+    "url": "https://github.com/CodeByRahulSaini/rozenite-assets-viewer/issues"
+  },
+  "author": "Rahul Saini",
   "type": "module",
   "main": "./dist/react-native.cjs",
   "module": "./dist/react-native.js",
   "types": "./dist/react-native.d.ts",
+  "files": [
+    "dist",
+    "react-native.ts",
+    "metro.ts",
+    "README.md",
+    "LICENSE"
+  ],
   "exports": {
     ".": {
       "types": "./dist/react-native.d.ts",
@@ -20,7 +44,8 @@
   },
   "scripts": {
     "build": "rozenite build",
-    "dev": "rozenite dev"
+    "dev": "rozenite dev",
+    "prepublishOnly": "pnpm build"
   },
   "dependencies": {
     "@lottiefiles/dotlottie-react": "^0.18.1",
