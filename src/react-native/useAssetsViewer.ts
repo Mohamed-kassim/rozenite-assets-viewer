@@ -4,7 +4,6 @@ import { ASSETS_VIEWER_PLUGIN_ID, AssetsViewerEventMap } from '../shared';
 
 export type UseAssetsViewerOptions = {
   folderPaths: string[];
-  basePath?: string;
 };
 
 const normalizeFolderPaths = (folderPaths: string[]) =>
@@ -16,10 +15,9 @@ const normalizeFolderPaths = (folderPaths: string[]) =>
     ),
   );
 
-const toPayloadSignature = (folderPaths: string[], basePath: string) =>
-  `${basePath}\u0001${folderPaths.join('\u0000')}`;
+const toPayloadSignature = (folderPaths: string[]) => folderPaths.join('\u0000');
 
-export const useAssetsViewer = ({ folderPaths, basePath = '.' }: UseAssetsViewerOptions) => {
+export const useAssetsViewer = ({ folderPaths }: UseAssetsViewerOptions) => {
   const client = useRozeniteDevToolsClient<AssetsViewerEventMap>({
     pluginId: ASSETS_VIEWER_PLUGIN_ID,
   });
@@ -36,40 +34,37 @@ export const useAssetsViewer = ({ folderPaths, basePath = '.' }: UseAssetsViewer
     () => normalizeFolderPaths(folderPaths),
     [folderPaths],
   );
-  const normalizedBasePath = useMemo(() => basePath.trim() || '.', [basePath]);
   const payloadSignature = useMemo(
-    () => toPayloadSignature(normalizedFolderPaths, normalizedBasePath),
-    [normalizedBasePath, normalizedFolderPaths],
+    () => toPayloadSignature(normalizedFolderPaths),
+    [normalizedFolderPaths],
   );
   const latestFolderPathsRef = useRef<string[]>([]);
-  const latestBasePathRef = useRef<string>('.');
   const lastSentSignatureRef = useRef('');
 
   useEffect(() => {
     latestFolderPathsRef.current = normalizedFolderPaths;
-    latestBasePathRef.current = normalizedBasePath;
-  }, [payloadSignature, normalizedBasePath, normalizedFolderPaths]);
+  }, [payloadSignature, normalizedFolderPaths]);
 
   const sendFolderPathsIfChanged = useCallback(
-    (paths: string[], nextBasePath: string) => {
+    (paths: string[]) => {
       if (!client || paths.length === 0) {
         return;
       }
 
-      const nextSignature = toPayloadSignature(paths, nextBasePath);
+      const nextSignature = toPayloadSignature(paths);
       if (nextSignature === lastSentSignatureRef.current) {
         return;
       }
 
       lastSentSignatureRef.current = nextSignature;
-      client.send('set-folder-paths', { folderPaths: paths, basePath: nextBasePath });
+      client.send('set-folder-paths', { folderPaths: paths });
     },
     [client],
   );
 
   useEffect(() => {
-    sendFolderPathsIfChanged(normalizedFolderPaths, normalizedBasePath);
-  }, [payloadSignature, normalizedFolderPaths, normalizedBasePath, sendFolderPathsIfChanged]);
+    sendFolderPathsIfChanged(normalizedFolderPaths);
+  }, [payloadSignature, normalizedFolderPaths, sendFolderPathsIfChanged]);
 
   useEffect(() => {
     if (!client) {
@@ -78,17 +73,15 @@ export const useAssetsViewer = ({ folderPaths, basePath = '.' }: UseAssetsViewer
 
     const panelReadySubscription = client.onMessage('panel-ready', () => {
       const latestFolderPaths = latestFolderPathsRef.current;
-      const latestBasePath = latestBasePathRef.current;
       if (latestFolderPaths.length === 0) {
         return;
       }
 
       // Always send on panel-ready so a late-opened panel receives initial state.
-      const nextSignature = toPayloadSignature(latestFolderPaths, latestBasePath);
+      const nextSignature = toPayloadSignature(latestFolderPaths);
       lastSentSignatureRef.current = nextSignature;
       client.send('set-folder-paths', {
         folderPaths: latestFolderPaths,
-        basePath: latestBasePath,
       });
     });
 

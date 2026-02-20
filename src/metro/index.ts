@@ -141,14 +141,13 @@ export const withRozeniteAssetsViewer = <T extends MetroConfig>(
 
           const url = new URL(requestUrl, 'http://localhost');
           const folderPathInput = url.searchParams.get('folderPath') ?? '';
-          const basePath = url.searchParams.get('basePath') ?? '.';
 
           if (!folderPathInput) {
             sendJson(res, 400, { error: 'Missing folderPath query param.' });
             return;
           }
 
-          const folderPath = resolveFolderPath(folderPathInput, basePath);
+          const folderPath = resolveFolderPath(folderPathInput);
           let resolvedFolderPath: string;
           try {
             resolvedFolderPath = resolveExistingRealPath(folderPath);

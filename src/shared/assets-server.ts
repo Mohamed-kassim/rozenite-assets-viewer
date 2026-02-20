@@ -56,14 +56,11 @@ const findWorkspaceRoot = (startDir: string) => {
 
 export const WORKSPACE_ROOT = normalizePath(findWorkspaceRoot(process.cwd()));
 
-export const resolveFolderPath = (folderPath: string, basePath: string) => {
+export const resolveFolderPath = (folderPath: string) => {
   if (path.isAbsolute(folderPath)) {
     return normalizePath(path.resolve(folderPath));
   }
-  const baseDir = path.isAbsolute(basePath)
-    ? basePath
-    : path.resolve(process.cwd(), basePath || '.');
-  return normalizePath(path.resolve(baseDir, folderPath));
+  return normalizePath(path.resolve(process.cwd(), folderPath));
 };
 
 export const isPathInsideRoot = (candidatePath: string, rootPath: string) => {

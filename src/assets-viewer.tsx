@@ -561,7 +561,6 @@ export default function AssetsViewerPanel() {
   });
 
   const [folderPaths, setFolderPaths] = useState<string[]>([]);
-  const [basePath, setBasePath] = useState('.');
   const [assetItems, setAssetItems] = useState<AssetItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -581,13 +580,12 @@ export default function AssetsViewerPanel() {
   const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loadRequestIdRef = useRef(0);
   const folderPathsRef = useRef<string[]>([]);
-  const basePathRef = useRef('.');
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const pointerStartOffsetRef = useRef({ x: 0, y: 0 });
   const zoomHoldIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const zoomHoldTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const loadAssets = useCallback(async (folderPathsFromEvent: string[], basePathFromEvent: string) => {
+  const loadAssets = useCallback(async (folderPathsFromEvent: string[]) => {
     const requestId = ++loadRequestIdRef.current;
 
     if (folderPathsFromEvent.length === 0) {
@@ -604,7 +602,7 @@ export default function AssetsViewerPanel() {
       const responses = await Promise.all(
         folderPathsFromEvent.map(async (folderPath) => {
           const response = await fetch(
-            `/__rozenite_assets_viewer/scan?folderPath=${encodeURIComponent(folderPath)}&basePath=${encodeURIComponent(basePathFromEvent)}`,
+            `/__rozenite_assets_viewer/scan?folderPath=${encodeURIComponent(folderPath)}`,
           );
           if (!response.ok) {
             let errorMessage = `Unable to scan folder (${response.status})`;
@@ -659,40 +657,25 @@ export default function AssetsViewerPanel() {
   }, [folderPaths]);
 
   useEffect(() => {
-    basePathRef.current = basePath;
-  }, [basePath]);
-
-  useEffect(() => {
     if (!client) return;
     client.send('panel-ready', {});
 
     const folderPathSub = client.onMessage(
       'set-folder-paths',
-      ({
-        folderPaths: nextFolderPaths,
-        basePath: nextBasePath,
-      }: {
-        folderPaths: string[];
-        basePath?: string;
-      }) => {
+      ({ folderPaths: nextFolderPaths }: { folderPaths: string[] }) => {
         const normalizedFolderPaths = normalizeFolderPaths(nextFolderPaths);
-        if (areFolderPathListsEqual(folderPathsRef.current, normalizedFolderPaths)) {
-          if ((nextBasePath ?? '.') === basePathRef.current) return;
-        }
+        if (areFolderPathListsEqual(folderPathsRef.current, normalizedFolderPaths)) return;
 
         folderPathsRef.current = normalizedFolderPaths;
-        const normalizedBasePath = nextBasePath?.trim() || '.';
-        basePathRef.current = normalizedBasePath;
         setFolderPaths(normalizedFolderPaths);
-        setBasePath(normalizedBasePath);
         setSelectedFolderFilter(ALL_FOLDERS_FILTER);
-        void loadAssets(normalizedFolderPaths, normalizedBasePath);
+        void loadAssets(normalizedFolderPaths);
       },
     );
 
     const refreshSub = client.onMessage('refresh-assets', () => {
       if (folderPathsRef.current.length > 0) {
-        void loadAssets(folderPathsRef.current, basePathRef.current);
+        void loadAssets(folderPathsRef.current);
       }
     });
 
@@ -775,15 +758,23 @@ export default function AssetsViewerPanel() {
 
   const filteredAssets = useMemo(() => {
     const normalizedSearch = searchText.trim().toLowerCase();
-    return visibleAssetItems.filter((item) => {
-      const categoryMatch =
-        selectedCategory === ALL_CATEGORIES_FILTER || item.category === selectedCategory;
-      const extMatch = selectedExtension === 'all' || item.extension === selectedExtension;
-      const nameMatch =
-        normalizedSearch.length === 0 ||
-        item.fileName.toLowerCase().includes(normalizedSearch);
-      return categoryMatch && extMatch && nameMatch;
-    });
+    return visibleAssetItems
+      .filter((item) => {
+        const categoryMatch =
+          selectedCategory === ALL_CATEGORIES_FILTER || item.category === selectedCategory;
+        const extMatch = selectedExtension === 'all' || item.extension === selectedExtension;
+        const nameMatch =
+          normalizedSearch.length === 0 ||
+          item.fileName.toLowerCase().includes(normalizedSearch);
+        return categoryMatch && extMatch && nameMatch;
+      })
+      .sort((left, right) => {
+        const byName = left.fileName.localeCompare(right.fileName);
+        if (byName !== 0) {
+          return byName;
+        }
+        return left.path.localeCompare(right.path);
+      });
   }, [visibleAssetItems, searchText, selectedCategory, selectedExtension]);
 
   useEffect(() => {
@@ -1146,7 +1137,7 @@ export default function AssetsViewerPanel() {
             className="h-7 w-7 p-0"
             title="Re-scan folders"
             disabled={folderPaths.length === 0 || isLoading}
-            onClick={() => void loadAssets(folderPaths, basePath)}
+            onClick={() => void loadAssets(folderPaths)}
           >
             <IconRefresh className={cn('h-3.5 w-3.5', isLoading && 'animate-spin')} />
           </Button>

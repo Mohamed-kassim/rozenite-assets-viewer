@@ -55,7 +55,6 @@ import { useAssetsViewer } from 'rozenite-assets-viewer';
 
 function App() {
   useAssetsViewer({
-    basePath: '.',
     folderPaths: ['src/assets'],
   });
 
@@ -63,14 +62,13 @@ function App() {
 }
 ```
 
-If your asset folders live in different roots, you can pass absolute paths in `folderPaths`:
+If your asset folders live in different roots, pass absolute paths in `folderPaths`.
 
 ```tsx
 import { useAssetsViewer } from 'rozenite-assets-viewer';
 
 function App() {
   useAssetsViewer({
-    basePath: '.',
     folderPaths: [
       '/Users/you/monorepo/apps/mobile/src/assets',
       '/Users/you/monorepo/packages/shared-assets/icons',
@@ -79,6 +77,35 @@ function App() {
 
   return null;
 }
+```
+
+Team setup with env-based workspace root:
+
+```tsx
+import { useAssetsViewer } from 'rozenite-assets-viewer';
+
+const workspaceRoot = process.env.WORKSPACE_ROOT;
+
+function App() {
+  if (!workspaceRoot) {
+    return null;
+  }
+
+  useAssetsViewer({
+    folderPaths: [
+      `${workspaceRoot}/apps/mobile/src/assets`,
+      `${workspaceRoot}/packages/shared-assets/icons`,
+    ],
+  });
+
+  return null;
+}
+```
+
+Example `.env`:
+
+```bash
+WORKSPACE_ROOT=/Users/you/monorepo
 ```
 
 ### 3. Open the Assets panel
@@ -92,12 +119,10 @@ Start Metro, open React Native DevTools, and go to the **Assets** panel.
 ```ts
 type UseAssetsViewerOptions = {
   folderPaths: string[];
-  basePath?: string;
 };
 ```
 
 - `folderPaths`: list of folders to scan (required)
-- `basePath`: base directory used to resolve `folderPaths` (defaults to `.`)
 
 ## Support
 

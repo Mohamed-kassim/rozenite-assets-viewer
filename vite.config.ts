@@ -105,7 +105,6 @@ export default defineConfig({
         server.middlewares.use('/__rozenite_assets_viewer/scan', (req, res) => {
           const url = req.url ? new URL(req.url, 'http://localhost') : null;
           const folderPathInput = url?.searchParams.get('folderPath') ?? '';
-          const basePath = url?.searchParams.get('basePath') ?? '.';
 
           res.setHeader('Content-Type', 'application/json');
 
@@ -115,7 +114,7 @@ export default defineConfig({
             return;
           }
 
-          const folderPath = resolveFolderPath(folderPathInput, basePath);
+          const folderPath = resolveFolderPath(folderPathInput);
           let resolvedFolderPath: string;
           try {
             resolvedFolderPath = resolveExistingRealPath(folderPath);

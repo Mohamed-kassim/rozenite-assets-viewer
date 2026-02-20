@@ -1,6 +1,6 @@
 {
   "name": "rozenite-assets-viewer",
-  "version": "0.0.1",
+  "version": "0.0.3",
   "description": "Rozenite plugin for browsing image, animation, and video assets in React Native DevTools.",
   "keywords": [
     "react-native",
