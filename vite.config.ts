@@ -52,6 +52,16 @@ const normalizePath = (filePath: string) => {
   return filePath.split(path.sep).join('/');
 };
 
+const resolveFolderPath = (folderPath: string, basePath: string) => {
+  if (path.isAbsolute(folderPath)) {
+    return normalizePath(folderPath);
+  }
+  const baseDir = path.isAbsolute(basePath)
+    ? basePath
+    : path.resolve(process.cwd(), basePath || '.');
+  return normalizePath(path.resolve(baseDir, folderPath));
+};
+
 const collectAssetFiles = (folderPath: string): string[] => {
   const output: string[] = [];
   const queue = [folderPath];
@@ -148,21 +158,18 @@ export default defineConfig({
 
         server.middlewares.use('/__rozenite_assets_viewer/scan', (req, res) => {
           const url = req.url ? new URL(req.url, 'http://localhost') : null;
-          const folderPath = url?.searchParams.get('folderPath') ?? '';
+          const folderPathInput = url?.searchParams.get('folderPath') ?? '';
+          const basePath = url?.searchParams.get('basePath') ?? '.';
 
           res.setHeader('Content-Type', 'application/json');
 
-          if (!folderPath) {
+          if (!folderPathInput) {
             res.statusCode = 400;
             res.end(JSON.stringify({ error: 'Missing folderPath query param.' }));
             return;
           }
 
-          if (!path.isAbsolute(folderPath)) {
-            res.statusCode = 400;
-            res.end(JSON.stringify({ error: 'folderPath must be an absolute path.' }));
-            return;
-          }
+          const folderPath = resolveFolderPath(folderPathInput, basePath);
 
           if (!fs.existsSync(folderPath)) {
             res.statusCode = 404;

@@ -48,6 +48,16 @@ const CONTENT_TYPES: Record<string, string> = {
 
 const normalizePath = (filePath: string) => filePath.split(path.sep).join('/');
 
+const resolveFolderPath = (folderPath: string, basePath: string) => {
+  if (path.isAbsolute(folderPath)) {
+    return normalizePath(folderPath);
+  }
+  const baseDir = path.isAbsolute(basePath)
+    ? basePath
+    : path.resolve(process.cwd(), basePath || '.');
+  return normalizePath(path.resolve(baseDir, folderPath));
+};
+
 const collectAssetFiles = (folderPath: string): string[] => {
   const output: string[] = [];
   const queue = [folderPath];
@@ -175,19 +185,15 @@ export const withRozeniteAssetsViewer = <T extends Record<string, any>>(
           }
 
           const url = new URL(requestUrl, 'http://localhost');
-          const folderPath = url.searchParams.get('folderPath') ?? '';
+          const folderPathInput = url.searchParams.get('folderPath') ?? '';
+          const basePath = url.searchParams.get('basePath') ?? '.';
 
-          if (!folderPath) {
+          if (!folderPathInput) {
             sendJson(res, 400, { error: 'Missing folderPath query param.' });
             return;
           }
 
-          if (!path.isAbsolute(folderPath)) {
-            sendJson(res, 400, {
-              error: 'folderPath must be an absolute path.',
-            });
-            return;
-          }
+          const folderPath = resolveFolderPath(folderPathInput, basePath);
 
           if (!fs.existsSync(folderPath)) {
             sendJson(res, 404, { error: 'folderPath does not exist.' });

@@ -1,7 +1,7 @@
 export default {
   panels: [
     {
-      name: 'Assets Viewer',
+      name: 'Assets',
       source: './src/assets-viewer.tsx',
     },
   ],

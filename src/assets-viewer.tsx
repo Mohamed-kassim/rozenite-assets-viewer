@@ -193,6 +193,23 @@ const IconAnimation = ({ className }: { className?: string }) => (
   </svg>
 );
 
+const IconChevronDown = ({ className }: { className?: string }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="14"
+    height="14"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <polyline points="6 9 12 15 18 9" />
+  </svg>
+);
+
 const IconPlugin = ({ className }: { className?: string }) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
@@ -289,12 +306,6 @@ const parseAssetItem = (assetPath: string, folderPath: string): AssetItem => {
     extension,
     category: getAssetCategory(extension),
   };
-};
-
-const getParentPath = (assetPath: string) => {
-  const normalized = assetPath.replace(/\\/g, '/');
-  const idx = normalized.lastIndexOf('/');
-  return idx === -1 ? '' : normalized.slice(0, idx);
 };
 
 // ---------------------------------------------------------------------------
@@ -550,11 +561,14 @@ export default function AssetsViewerPanel() {
   });
 
   const [folderPaths, setFolderPaths] = useState<string[]>([]);
+  const [basePath, setBasePath] = useState('.');
   const [assetItems, setAssetItems] = useState<AssetItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [failedAssets, setFailedAssets] = useState<Record<string, boolean>>({});
   const [searchText, setSearchText] = useState('');
+  const [isFiltersOpen, setIsFiltersOpen] = useState(true);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [selectedFolderFilter, setSelectedFolderFilter] = useState<string>(ALL_FOLDERS_FILTER);
   const [selectedCategory, setSelectedCategory] = useState<string>(ALL_CATEGORIES_FILTER);
   const [selectedExtension, setSelectedExtension] = useState('all');
@@ -566,12 +580,13 @@ export default function AssetsViewerPanel() {
   const [pathCopied, setPathCopied] = useState(false);
   const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const folderPathsRef = useRef<string[]>([]);
+  const basePathRef = useRef('.');
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const pointerStartOffsetRef = useRef({ x: 0, y: 0 });
   const zoomHoldIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const zoomHoldTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const loadAssets = useCallback(async (folderPathsFromEvent: string[]) => {
+  const loadAssets = useCallback(async (folderPathsFromEvent: string[], basePathFromEvent: string) => {
     if (folderPathsFromEvent.length === 0) {
       setAssetItems([]);
       return;
@@ -584,7 +599,7 @@ export default function AssetsViewerPanel() {
       const responses = await Promise.all(
         folderPathsFromEvent.map(async (folderPath) => {
           const response = await fetch(
-            `/__rozenite_assets_viewer/scan?folderPath=${encodeURIComponent(folderPath)}`,
+            `/__rozenite_assets_viewer/scan?folderPath=${encodeURIComponent(folderPath)}&basePath=${encodeURIComponent(basePathFromEvent)}`,
           );
           if (!response.ok) {
             let errorMessage = `Unable to scan folder (${response.status})`;
@@ -606,7 +621,14 @@ export default function AssetsViewerPanel() {
           parseAssetItem(assetPath, payload.folderPath || ''),
         ),
       );
+      const resolvedFolderPaths = normalizeFolderPaths(
+        responses
+          .map((payload) => payload.folderPath || '')
+          .filter((folderPath) => folderPath.length > 0),
+      );
 
+      folderPathsRef.current = resolvedFolderPaths;
+      setFolderPaths(resolvedFolderPaths);
       setAssetItems(nextItems);
     } catch (requestError) {
       setError(
@@ -623,26 +645,41 @@ export default function AssetsViewerPanel() {
   }, [folderPaths]);
 
   useEffect(() => {
+    basePathRef.current = basePath;
+  }, [basePath]);
+
+  useEffect(() => {
     if (!client) return;
     client.send('panel-ready', {});
 
     const folderPathSub = client.onMessage(
       'set-folder-paths',
-      ({ folderPaths: nextFolderPaths }: { folderPaths: string[] }) => {
+      ({
+        folderPaths: nextFolderPaths,
+        basePath: nextBasePath,
+      }: {
+        folderPaths: string[];
+        basePath?: string;
+      }) => {
         const normalizedFolderPaths = normalizeFolderPaths(nextFolderPaths);
         if (areFolderPathListsEqual(folderPathsRef.current, normalizedFolderPaths)) {
-          return;
+          if ((nextBasePath ?? '.') === basePathRef.current) return;
         }
 
         folderPathsRef.current = normalizedFolderPaths;
+        const normalizedBasePath = nextBasePath?.trim() || '.';
+        basePathRef.current = normalizedBasePath;
         setFolderPaths(normalizedFolderPaths);
+        setBasePath(normalizedBasePath);
         setSelectedFolderFilter(ALL_FOLDERS_FILTER);
-        void loadAssets(normalizedFolderPaths);
+        void loadAssets(normalizedFolderPaths, normalizedBasePath);
       },
     );
 
     const refreshSub = client.onMessage('refresh-assets', () => {
-      if (folderPathsRef.current.length > 0) void loadAssets(folderPathsRef.current);
+      if (folderPathsRef.current.length > 0) {
+        void loadAssets(folderPathsRef.current, basePathRef.current);
+      }
     });
 
     return () => {
@@ -753,6 +790,18 @@ export default function AssetsViewerPanel() {
     setIsPreviewPanning(false);
     pointerStartRef.current = null;
   }, [selectedAssetPath]);
+
+  useEffect(() => {
+    if (searchText.length > 0) {
+      setIsSearchOpen(true);
+    }
+  }, [searchText]);
+
+  useEffect(() => {
+    if (!isFiltersOpen) {
+      setIsSearchOpen(false);
+    }
+  }, [isFiltersOpen]);
 
   const canZoomSelectedAsset = Boolean(selectedAsset && selectedAsset.category !== 'video');
   const handleRivePreviewError = useCallback(() => {
@@ -930,7 +979,6 @@ export default function AssetsViewerPanel() {
           {filteredAssets.map((asset) => {
             const failed = Boolean(failedAssets[asset.path]);
             const selected = selectedAssetPath === asset.path;
-            const parentPath = getParentPath(asset.path);
             return (
               <button
                 key={asset.path}
@@ -1009,12 +1057,6 @@ export default function AssetsViewerPanel() {
                       {asset.extension}
                     </Badge>
                   </div>
-                  <p
-                    className="truncate text-[10px] leading-tight text-muted-foreground/80"
-                    title={parentPath}
-                  >
-                    {parentPath || '—'}
-                  </p>
                 </div>
               </button>
             );
@@ -1034,10 +1076,10 @@ export default function AssetsViewerPanel() {
     >
 
       {/* ── Top toolbar ──────────────────────────────────────────────── */}
-      <div className="flex shrink-0 items-center gap-3 border-b border-border bg-card/90 px-4 py-2.5 backdrop-blur-sm">
+      <div className="flex shrink-0 items-center gap-2 border-b border-border bg-card/90 px-3 py-2 backdrop-blur-sm">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-primary/25 bg-primary/15 text-primary shadow-sm">
-            <IconImage className="h-4 w-4" />
+          <div className="flex h-6 w-6 items-center justify-center rounded-lg border border-primary/25 bg-primary/15 text-primary shadow-sm">
+            <IconImage className="h-3.5 w-3.5" />
           </div>
           <span className="text-sm font-semibold tracking-tight text-foreground">
             Assets Viewer
@@ -1078,7 +1120,7 @@ export default function AssetsViewerPanel() {
             className="h-7 w-7 p-0"
             title="Re-scan folders"
             disabled={folderPaths.length === 0 || isLoading}
-            onClick={() => void loadAssets(folderPaths)}
+            onClick={() => void loadAssets(folderPaths, basePath)}
           >
             <IconRefresh className={cn('h-3.5 w-3.5', isLoading && 'animate-spin')} />
           </Button>
@@ -1086,26 +1128,55 @@ export default function AssetsViewerPanel() {
       </div>
 
       {/* ── Filter bar ───────────────────────────────────────────────── */}
-      <div className="flex shrink-0 flex-col gap-2.5 border-b border-border bg-card/75 px-4 py-2.5">
-        <Input
-          placeholder="Search by filename…"
-          value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
-          startIcon={<IconSearch />}
-          endIcon={
-            searchText ? (
-              <button
-                type="button"
-                onClick={() => setSearchText('')}
-                className="flex items-center text-muted-foreground/60 transition-colors hover:text-foreground"
-              >
-                <IconX />
-              </button>
-            ) : undefined
-          }
-        />
+      <div className="flex shrink-0 flex-col gap-2 border-b border-border bg-card/75 px-3 py-2">
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => setIsFiltersOpen((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground/80 transition-colors hover:text-foreground"
+          >
+            <IconChevronDown
+              className={cn(
+                'h-3.5 w-3.5 transition-transform',
+                isFiltersOpen ? 'rotate-0' : '-rotate-90',
+              )}
+            />
+            Filters
+          </button>
+          {isFiltersOpen && (
+            <Button
+              variant={isSearchOpen ? 'secondary' : 'outline'}
+              size="sm"
+              className="h-7 w-7 p-0"
+              title={isSearchOpen ? 'Hide search' : 'Show search'}
+              onClick={() => setIsSearchOpen((prev) => !prev)}
+            >
+              <IconSearch className="h-3.5 w-3.5" />
+            </Button>
+          )}
+        </div>
 
-        {folderOptions.length > 0 && (
+        {isFiltersOpen && isSearchOpen && (
+          <Input
+            placeholder="Search by filename…"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            startIcon={<IconSearch />}
+            endIcon={
+              searchText ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchText('')}
+                  className="flex items-center text-muted-foreground/60 transition-colors hover:text-foreground"
+                >
+                  <IconX />
+                </button>
+              ) : undefined
+            }
+          />
+        )}
+
+        {isFiltersOpen && folderOptions.length > 0 && (
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
             <button
               type="button"
@@ -1138,7 +1209,8 @@ export default function AssetsViewerPanel() {
           </div>
         )}
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        {isFiltersOpen && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
           <button
             type="button"
             onClick={() => setSelectedCategory(ALL_CATEGORIES_FILTER)}
@@ -1167,8 +1239,9 @@ export default function AssetsViewerPanel() {
             </button>
           ))}
         </div>
+        )}
 
-        {extensionOptions.length > 0 && (
+        {isFiltersOpen && extensionOptions.length > 0 && (
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
             <button
               type="button"
@@ -1208,7 +1281,7 @@ export default function AssetsViewerPanel() {
         <div
           className={cn(
             'min-w-0',
-            selectedAsset ? 'w-[58%] border-r border-border bg-background/40' : 'w-full',
+            selectedAsset ? 'w-[48%] border-r border-border bg-background/40' : 'w-full',
           )}
         >
           {renderGrid()}
@@ -1216,7 +1289,7 @@ export default function AssetsViewerPanel() {
 
         {/* Details panel */}
         {selectedAsset && (
-          <div className="flex w-[42%] min-w-[340px] flex-col overflow-hidden bg-card/70">
+          <div className="flex w-[52%] min-w-[420px] flex-col overflow-hidden bg-card/70">
             {/* Details header */}
             <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-2.5">
               <div className="flex min-w-0 items-center gap-2">
@@ -1244,7 +1317,7 @@ export default function AssetsViewerPanel() {
               <div className="space-y-4 p-4">
                 {/* Preview */}
                 <div className="overflow-hidden rounded-xl border border-border/80 bg-muted/25">
-                  <div className="checkerboard h-64">
+                  <div className="checkerboard h-[420px]">
                     {selectedPreviewError ? (
                       <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-muted-foreground">
                         <IconImageOff className="h-6 w-6" />
