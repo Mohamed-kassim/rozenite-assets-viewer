@@ -579,6 +579,7 @@ export default function AssetsViewerPanel() {
   const [isPreviewPanning, setIsPreviewPanning] = useState(false);
   const [pathCopied, setPathCopied] = useState(false);
   const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loadRequestIdRef = useRef(0);
   const folderPathsRef = useRef<string[]>([]);
   const basePathRef = useRef('.');
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -587,8 +588,12 @@ export default function AssetsViewerPanel() {
   const zoomHoldTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadAssets = useCallback(async (folderPathsFromEvent: string[], basePathFromEvent: string) => {
+    const requestId = ++loadRequestIdRef.current;
+
     if (folderPathsFromEvent.length === 0) {
-      setAssetItems([]);
+      if (requestId === loadRequestIdRef.current) {
+        setAssetItems([]);
+      }
       return;
     }
 
@@ -627,16 +632,25 @@ export default function AssetsViewerPanel() {
           .filter((folderPath) => folderPath.length > 0),
       );
 
+      if (requestId !== loadRequestIdRef.current) {
+        return;
+      }
+
       folderPathsRef.current = resolvedFolderPaths;
       setFolderPaths(resolvedFolderPaths);
       setAssetItems(nextItems);
     } catch (requestError) {
+      if (requestId !== loadRequestIdRef.current) {
+        return;
+      }
       setError(
         requestError instanceof Error ? requestError.message : 'Unexpected scan error',
       );
       setAssetItems([]);
     } finally {
-      setIsLoading(false);
+      if (requestId === loadRequestIdRef.current) {
+        setIsLoading(false);
+      }
     }
   }, []);
 
@@ -873,6 +887,14 @@ export default function AssetsViewerPanel() {
     };
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+    };
+  }, []);
+
   const handlePreviewPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (!canZoomSelectedAsset || previewZoom <= 1) return;
     const target = event.target as HTMLElement | null;
@@ -910,7 +932,10 @@ export default function AssetsViewerPanel() {
 
   const handleCopyPath = () => {
     if (!selectedAsset) return;
-    void navigator.clipboard.writeText(selectedAsset.path);
+    if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
+      return;
+    }
+    void navigator.clipboard.writeText(selectedAsset.path).catch(() => undefined);
     setPathCopied(true);
     if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
     copyTimeoutRef.current = setTimeout(() => setPathCopied(false), 1500);
@@ -1003,7 +1028,7 @@ export default function AssetsViewerPanel() {
                         <video
                           src={filePathToProxyUrl(asset.path)}
                           className="h-full w-full object-cover opacity-70"
-                          preload="metadata"
+                          preload="none"
                           muted
                           onError={() =>
                             setFailedAssets((prev) => ({ ...prev, [asset.path]: true }))
@@ -1031,6 +1056,7 @@ export default function AssetsViewerPanel() {
                         src={filePathToProxyUrl(asset.path)}
                         alt={asset.fileName}
                         className="max-h-full max-w-full object-contain p-2"
+                        loading="lazy"
                         onError={() =>
                           setFailedAssets((prev) => ({ ...prev, [asset.path]: true }))
                         }
@@ -1329,7 +1355,7 @@ export default function AssetsViewerPanel() {
                         src={filePathToProxyUrl(selectedAsset.path)}
                         className="h-full w-full bg-black object-contain"
                         controls
-                        preload="metadata"
+                        preload="none"
                         onError={() => setSelectedPreviewError('video-error')}
                       />
                     ) : selectedAsset.category === 'animation' ? (
@@ -1479,6 +1505,7 @@ export default function AssetsViewerPanel() {
                           src={filePathToProxyUrl(selectedAsset.path)}
                           alt={selectedAsset.fileName}
                           className="max-h-full max-w-full object-contain p-3"
+                          loading="lazy"
                           draggable={false}
                           style={{
                             transform: `translate(${previewOffset.x}px, ${previewOffset.y}px) scale(${previewZoom})`,

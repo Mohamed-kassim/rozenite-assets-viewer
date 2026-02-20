@@ -1,101 +1,16 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-
-const SUPPORTED_EXTENSIONS = new Set([
-  '.png',
-  '.jpg',
-  '.jpeg',
-  '.gif',
-  '.webp',
-  '.svg',
-  '.bmp',
-  '.heic',
-  '.heif',
-  '.avif',
-  '.mp4',
-  '.webm',
-  '.mov',
-  '.m4v',
-  '.avi',
-  '.mkv',
-  '.json',
-  '.lottie',
-  '.riv',
-]);
-
-const CONTENT_TYPES: Record<string, string> = {
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp',
-  '.svg': 'image/svg+xml',
-  '.bmp': 'image/bmp',
-  '.heic': 'image/heic',
-  '.heif': 'image/heif',
-  '.avif': 'image/avif',
-  '.mp4': 'video/mp4',
-  '.webm': 'video/webm',
-  '.mov': 'video/quicktime',
-  '.m4v': 'video/x-m4v',
-  '.avi': 'video/x-msvideo',
-  '.mkv': 'video/x-matroska',
-  '.json': 'application/json',
-  '.lottie': 'application/zip',
-  '.riv': 'application/octet-stream',
-};
-
-const normalizePath = (filePath: string) => filePath.split(path.sep).join('/');
-
-const resolveFolderPath = (folderPath: string, basePath: string) => {
-  if (path.isAbsolute(folderPath)) {
-    return normalizePath(folderPath);
-  }
-  const baseDir = path.isAbsolute(basePath)
-    ? basePath
-    : path.resolve(process.cwd(), basePath || '.');
-  return normalizePath(path.resolve(baseDir, folderPath));
-};
-
-const collectAssetFiles = (folderPath: string): string[] => {
-  const output: string[] = [];
-  const queue = [folderPath];
-
-  while (queue.length > 0) {
-    const currentDir = queue.shift();
-    if (!currentDir) {
-      continue;
-    }
-
-    let entries: fs.Dirent[];
-    try {
-      entries = fs.readdirSync(currentDir, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-
-    for (const entry of entries) {
-      const absoluteEntryPath = path.join(currentDir, entry.name);
-      if (entry.isDirectory()) {
-        queue.push(absoluteEntryPath);
-        continue;
-      }
-
-      if (!entry.isFile()) {
-        continue;
-      }
-
-      const extension = path.extname(entry.name).toLowerCase();
-      if (SUPPORTED_EXTENSIONS.has(extension)) {
-        output.push(normalizePath(absoluteEntryPath));
-      }
-    }
-  }
-
-  output.sort((left, right) => left.localeCompare(right));
-  return output;
-};
+import fs from 'node:fs';
+import {
+  collectAssetFiles,
+  CONTENT_TYPES,
+  isPathInsideRoot,
+  normalizePath,
+  resolveExistingRealPath,
+  resolveFolderPath,
+  SUPPORTED_EXTENSIONS,
+  WORKSPACE_ROOT,
+} from '../shared/assets-server';
 
 const sendJson = (
   res: ServerResponse<IncomingMessage>,
@@ -109,18 +24,38 @@ const sendJson = (
 
 const sendFile = (
   res: ServerResponse<IncomingMessage>,
-  filePath: string,
+  filePath: string
 ) => {
   const extension = path.extname(filePath).toLowerCase();
   const contentType = CONTENT_TYPES[extension] ?? 'application/octet-stream';
-  const fileBuffer = fs.readFileSync(filePath);
-  res.statusCode = 200;
-  res.setHeader('Content-Type', contentType);
-  res.setHeader('Cache-Control', 'no-store');
-  res.end(fileBuffer);
+  try {
+    const fileBuffer = fs.readFileSync(filePath);
+    res.statusCode = 200;
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(fileBuffer);
+  } catch {
+    sendJson(res, 500, { error: 'Unable to read asset file.' });
+  }
 };
 
-export const withRozeniteAssetsViewer = <T extends Record<string, any>>(
+type MiddlewareRequest = IncomingMessage & { url?: string };
+type MiddlewareResponse = ServerResponse<IncomingMessage>;
+type MiddlewareNext = () => void;
+type MetroMiddleware = (
+  req: MiddlewareRequest,
+  res: MiddlewareResponse,
+  next: MiddlewareNext
+) => void;
+type EnhanceMiddleware = (middleware: MetroMiddleware, server: unknown) => MetroMiddleware;
+type MetroServerConfig = {
+  enhanceMiddleware?: EnhanceMiddleware;
+} & Record<string, unknown>;
+type MetroConfig = {
+  server?: MetroServerConfig;
+} & Record<string, unknown>;
+
+export const withRozeniteAssetsViewer = <T extends MetroConfig>(
   inputConfig: T | Promise<T>,
 ): T | Promise<T> => {
   if (inputConfig instanceof Promise) {
@@ -130,19 +65,20 @@ export const withRozeniteAssetsViewer = <T extends Record<string, any>>(
   }
 
   const config = inputConfig;
+  const servedAssets = new Set<string>();
 
   return {
     ...config,
     server: {
       ...(config.server ?? {}),
-      enhanceMiddleware: (middleware: any, server: any) => {
+      enhanceMiddleware: (middleware: MetroMiddleware, server: unknown) => {
         const previousMiddleware =
           config.server?.enhanceMiddleware?.(middleware, server) ?? middleware;
 
         return (
-          req: IncomingMessage & { url?: string },
-          res: ServerResponse<IncomingMessage>,
-          next: () => void,
+          req: MiddlewareRequest,
+          res: MiddlewareResponse,
+          next: MiddlewareNext
         ) => {
           const requestUrl = req.url ?? '';
           if (requestUrl.startsWith('/__rozenite_assets_viewer/file')) {
@@ -159,24 +95,43 @@ export const withRozeniteAssetsViewer = <T extends Record<string, any>>(
               return;
             }
 
-            if (!fs.existsSync(assetPath)) {
+            let resolvedAssetPath: string;
+            try {
+              resolvedAssetPath = resolveExistingRealPath(assetPath);
+            } catch {
               sendJson(res, 404, { error: 'Asset does not exist.' });
               return;
             }
 
-            const stats = fs.statSync(assetPath);
+            if (!isPathInsideRoot(resolvedAssetPath, WORKSPACE_ROOT)) {
+              sendJson(res, 403, { error: 'Requested file path is outside workspace root.' });
+              return;
+            }
+
+            if (!servedAssets.has(resolvedAssetPath)) {
+              sendJson(res, 403, { error: 'Asset path has not been scanned yet.' });
+              return;
+            }
+
+            let stats: fs.Stats;
+            try {
+              stats = fs.statSync(resolvedAssetPath);
+            } catch {
+              sendJson(res, 404, { error: 'Asset does not exist.' });
+              return;
+            }
             if (!stats.isFile()) {
               sendJson(res, 400, { error: 'path must point to a file.' });
               return;
             }
 
-            const extension = path.extname(assetPath).toLowerCase();
+            const extension = path.extname(resolvedAssetPath).toLowerCase();
             if (!SUPPORTED_EXTENSIONS.has(extension)) {
               sendJson(res, 400, { error: 'Unsupported file extension.' });
               return;
             }
 
-            sendFile(res, assetPath);
+            sendFile(res, resolvedAssetPath);
             return;
           }
 
@@ -194,13 +149,26 @@ export const withRozeniteAssetsViewer = <T extends Record<string, any>>(
           }
 
           const folderPath = resolveFolderPath(folderPathInput, basePath);
-
-          if (!fs.existsSync(folderPath)) {
+          let resolvedFolderPath: string;
+          try {
+            resolvedFolderPath = resolveExistingRealPath(folderPath);
+          } catch {
             sendJson(res, 404, { error: 'folderPath does not exist.' });
             return;
           }
 
-          const folderStats = fs.statSync(folderPath);
+          if (!isPathInsideRoot(resolvedFolderPath, WORKSPACE_ROOT)) {
+            sendJson(res, 403, { error: 'folderPath must be within workspace root.' });
+            return;
+          }
+
+          let folderStats: fs.Stats;
+          try {
+            folderStats = fs.statSync(resolvedFolderPath);
+          } catch {
+            sendJson(res, 404, { error: 'folderPath does not exist.' });
+            return;
+          }
           if (!folderStats.isDirectory()) {
             sendJson(res, 400, {
               error: 'folderPath must point to a directory.',
@@ -208,9 +176,13 @@ export const withRozeniteAssetsViewer = <T extends Record<string, any>>(
             return;
           }
 
-          const assets = collectAssetFiles(folderPath);
+          const assets = collectAssetFiles(resolvedFolderPath, WORKSPACE_ROOT);
+          servedAssets.clear();
+          for (const asset of assets) {
+            servedAssets.add(asset);
+          }
           sendJson(res, 200, {
-            folderPath: normalizePath(folderPath),
+            folderPath: normalizePath(resolvedFolderPath),
             assets,
           });
         };

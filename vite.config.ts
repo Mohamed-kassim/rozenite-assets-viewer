@@ -3,103 +3,16 @@ import { defineConfig } from 'vite';
 import { rozenitePlugin } from '@rozenite/vite-plugin';
 import fs from 'node:fs';
 import path from 'node:path';
-
-const SUPPORTED_EXTENSIONS = new Set([
-  '.png',
-  '.jpg',
-  '.jpeg',
-  '.gif',
-  '.webp',
-  '.svg',
-  '.bmp',
-  '.heic',
-  '.heif',
-  '.avif',
-  '.mp4',
-  '.webm',
-  '.mov',
-  '.m4v',
-  '.avi',
-  '.mkv',
-  '.json',
-  '.lottie',
-  '.riv',
-]);
-
-const CONTENT_TYPES: Record<string, string> = {
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp',
-  '.svg': 'image/svg+xml',
-  '.bmp': 'image/bmp',
-  '.heic': 'image/heic',
-  '.heif': 'image/heif',
-  '.avif': 'image/avif',
-  '.mp4': 'video/mp4',
-  '.webm': 'video/webm',
-  '.mov': 'video/quicktime',
-  '.m4v': 'video/x-m4v',
-  '.avi': 'video/x-msvideo',
-  '.mkv': 'video/x-matroska',
-  '.json': 'application/json',
-  '.lottie': 'application/zip',
-  '.riv': 'application/octet-stream',
-};
-
-const normalizePath = (filePath: string) => {
-  return filePath.split(path.sep).join('/');
-};
-
-const resolveFolderPath = (folderPath: string, basePath: string) => {
-  if (path.isAbsolute(folderPath)) {
-    return normalizePath(folderPath);
-  }
-  const baseDir = path.isAbsolute(basePath)
-    ? basePath
-    : path.resolve(process.cwd(), basePath || '.');
-  return normalizePath(path.resolve(baseDir, folderPath));
-};
-
-const collectAssetFiles = (folderPath: string): string[] => {
-  const output: string[] = [];
-  const queue = [folderPath];
-
-  while (queue.length > 0) {
-    const currentDir = queue.shift();
-    if (!currentDir) {
-      continue;
-    }
-
-    let entries: fs.Dirent[];
-    try {
-      entries = fs.readdirSync(currentDir, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-
-    for (const entry of entries) {
-      const absoluteEntryPath = path.join(currentDir, entry.name);
-      if (entry.isDirectory()) {
-        queue.push(absoluteEntryPath);
-        continue;
-      }
-
-      if (!entry.isFile()) {
-        continue;
-      }
-
-      const extension = path.extname(entry.name).toLowerCase();
-      if (SUPPORTED_EXTENSIONS.has(extension)) {
-        output.push(normalizePath(absoluteEntryPath));
-      }
-    }
-  }
-
-  output.sort((left, right) => left.localeCompare(right));
-  return output;
-};
+import {
+  collectAssetFiles,
+  CONTENT_TYPES,
+  isPathInsideRoot,
+  normalizePath,
+  resolveExistingRealPath,
+  resolveFolderPath,
+  SUPPORTED_EXTENSIONS,
+  WORKSPACE_ROOT,
+} from './src/shared/assets-server';
 
 export default defineConfig({
   root: __dirname,
@@ -108,6 +21,8 @@ export default defineConfig({
     {
       name: 'rozenite-assets-viewer-dev-scan',
       configureServer(server) {
+        const servedAssets = new Set<string>();
+
         server.middlewares.use('/__rozenite_assets_viewer/file', (req, res) => {
           const url = req.url ? new URL(req.url, 'http://localhost') : null;
           const assetPath = url?.searchParams.get('path') ?? '';
@@ -126,14 +41,39 @@ export default defineConfig({
             return;
           }
 
-          if (!fs.existsSync(assetPath)) {
+          let resolvedAssetPath: string;
+          try {
+            resolvedAssetPath = resolveExistingRealPath(assetPath);
+          } catch {
             res.statusCode = 404;
             res.setHeader('Content-Type', 'application/json');
             res.end(JSON.stringify({ error: 'Asset does not exist.' }));
             return;
           }
 
-          const stats = fs.statSync(assetPath);
+          if (!isPathInsideRoot(resolvedAssetPath, WORKSPACE_ROOT)) {
+            res.statusCode = 403;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ error: 'Requested file path is outside workspace root.' }));
+            return;
+          }
+
+          if (!servedAssets.has(resolvedAssetPath)) {
+            res.statusCode = 403;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ error: 'Asset path has not been scanned yet.' }));
+            return;
+          }
+
+          let stats: fs.Stats;
+          try {
+            stats = fs.statSync(resolvedAssetPath);
+          } catch {
+            res.statusCode = 404;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ error: 'Asset does not exist.' }));
+            return;
+          }
           if (!stats.isFile()) {
             res.statusCode = 400;
             res.setHeader('Content-Type', 'application/json');
@@ -141,7 +81,7 @@ export default defineConfig({
             return;
           }
 
-          const extension = path.extname(assetPath).toLowerCase();
+          const extension = path.extname(resolvedAssetPath).toLowerCase();
           if (!SUPPORTED_EXTENSIONS.has(extension)) {
             res.statusCode = 400;
             res.setHeader('Content-Type', 'application/json');
@@ -150,10 +90,16 @@ export default defineConfig({
           }
 
           const contentType = CONTENT_TYPES[extension] ?? 'application/octet-stream';
-          res.statusCode = 200;
-          res.setHeader('Content-Type', contentType);
-          res.setHeader('Cache-Control', 'no-store');
-          res.end(fs.readFileSync(assetPath));
+          try {
+            res.statusCode = 200;
+            res.setHeader('Content-Type', contentType);
+            res.setHeader('Cache-Control', 'no-store');
+            res.end(fs.readFileSync(resolvedAssetPath));
+          } catch {
+            res.statusCode = 500;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ error: 'Unable to read asset file.' }));
+          }
         });
 
         server.middlewares.use('/__rozenite_assets_viewer/scan', (req, res) => {
@@ -170,25 +116,44 @@ export default defineConfig({
           }
 
           const folderPath = resolveFolderPath(folderPathInput, basePath);
-
-          if (!fs.existsSync(folderPath)) {
+          let resolvedFolderPath: string;
+          try {
+            resolvedFolderPath = resolveExistingRealPath(folderPath);
+          } catch {
             res.statusCode = 404;
             res.end(JSON.stringify({ error: 'folderPath does not exist.' }));
             return;
           }
 
-          const folderStats = fs.statSync(folderPath);
+          if (!isPathInsideRoot(resolvedFolderPath, WORKSPACE_ROOT)) {
+            res.statusCode = 403;
+            res.end(JSON.stringify({ error: 'folderPath must be within workspace root.' }));
+            return;
+          }
+
+          let folderStats: fs.Stats;
+          try {
+            folderStats = fs.statSync(resolvedFolderPath);
+          } catch {
+            res.statusCode = 404;
+            res.end(JSON.stringify({ error: 'folderPath does not exist.' }));
+            return;
+          }
           if (!folderStats.isDirectory()) {
             res.statusCode = 400;
             res.end(JSON.stringify({ error: 'folderPath must point to a directory.' }));
             return;
           }
 
-          const assets = collectAssetFiles(folderPath);
+          const assets = collectAssetFiles(resolvedFolderPath, WORKSPACE_ROOT);
+          servedAssets.clear();
+          for (const asset of assets) {
+            servedAssets.add(asset);
+          }
           res.statusCode = 200;
           res.end(
             JSON.stringify({
-              folderPath: normalizePath(folderPath),
+              folderPath: normalizePath(resolvedFolderPath),
               assets,
             }),
           );
