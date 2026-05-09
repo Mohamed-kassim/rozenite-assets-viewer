@@ -176,7 +176,12 @@ export const withRozeniteAssetsViewer = <T extends MetroConfig>(
           }
 
           const assets = collectAssetFiles(resolvedFolderPath, WORKSPACE_ROOT);
-          servedAssets.clear();
+          // Accumulate across scans so multi-folder usage works. Wiping the
+          // set here makes any in-flight /file request from a previously-
+          // scanned folder 403 with "Asset path has not been scanned yet."
+          // The set is bounded by the workspace's filterable assets and is
+          // already gated by isPathInsideRoot, so unbounded growth is not a
+          // practical concern.
           for (const asset of assets) {
             servedAssets.add(asset);
           }
