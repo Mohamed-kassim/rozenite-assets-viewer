@@ -276,6 +276,33 @@ const getAssetCategory = (extension: string): AssetCategory => {
   return 'image';
 };
 
+// Show the shortest suffix of `folderPath` that uniquely identifies it among
+// `allFolderPaths`. Strips the longest path prefix shared with every other
+// folder, falling back to the basename when there's only one folder.
+//
+// Example: ['/repo/src/assets', '/repo/assets'] → ['src/assets', 'assets']
+// (Without this, both pills would label as 'assets' — indistinguishable.)
+const shortestUniqueFolderLabel = (
+  folderPath: string,
+  allFolderPaths: string[],
+): string => {
+  if (allFolderPaths.length < 2) {
+    return folderPath.split('/').pop() || folderPath;
+  }
+  const segments = folderPath.split('/');
+  let prefixLen = 0;
+  for (let i = 0; i < segments.length; i += 1) {
+    const seg = segments[i];
+    if (allFolderPaths.every((p) => p.split('/')[i] === seg)) {
+      prefixLen = i + 1;
+    } else {
+      break;
+    }
+  }
+  const suffix = segments.slice(prefixLen).join('/');
+  return suffix || folderPath.split('/').pop() || folderPath;
+};
+
 const normalizeFolderPaths = (folderPaths: string[]) =>
   Array.from(
     new Set(
@@ -1220,7 +1247,7 @@ export default function AssetsViewerPanel() {
                 )}
                 title={folderPath}
               >
-                {folderPath.split('/').pop() || folderPath} · {folderCounts[folderPath] ?? 0}
+                {shortestUniqueFolderLabel(folderPath, folderOptions)} · {folderCounts[folderPath] ?? 0}
               </button>
             ))}
           </div>
